@@ -141,6 +141,8 @@ function input(type, value, attributes) {
 
 function field(label, element) {
 	element.setAttribute('aria-label', label);
+	if (element.type === 'checkbox')
+		return E('label', { class: 'wrtmesh-toggle' }, [element, label]);
 	return E('label', { style: 'display:block;margin:0.75em 0' }, [label, E('br'), element]);
 }
 
@@ -149,6 +151,9 @@ function table(headers, rows, empty) {
 		E('tr', { class: 'tr table-titles' }, headers.map(title => E('th', { class: 'th' }, title)))
 	]);
 	cbi_update_table(table, rows, E('em', {}, empty));
+	for (const cell of table.querySelectorAll('tr:not(.placeholder) > td'))
+		if (headers[cell.cellIndex])
+			cell.setAttribute('data-label', headers[cell.cellIndex]);
 	return E('div', { class: 'wrtmesh-table' }, table);
 }
 
@@ -488,8 +493,8 @@ return view.extend({
 				}))
 			]));
 		return section(_('SSID roaming assistance'), [
-			...groups,
-			!groups.length ? E('p', {}, [_('No SSIDs selected for roaming assistance.')]) : null
+			groups.length ? E('div', { class: 'wrtmesh-roaming-groups' }, groups) :
+				E('p', {}, [_('No SSIDs selected for roaming assistance.')])
 		]);
 	},
 
@@ -621,8 +626,6 @@ return view.extend({
 			section(_('Mesh topology'), [wrtmesh.topology(data)]),
 			section(_('Associated Stations'), [
 				truncated ? E('p', { class: 'cbi-section-descr' }, _('A node reached its station reporting limit.')) : null,
-				E('p', { class: 'cbi-section-descr' },
-					_('AP RX is from the client. AP TX is to the client. Rates are negotiated link rates.')),
 				wrtmesh.stationTable(wrtmesh.stations(data, true), this.hostHints, { interfaces: true })
 			])
 		]);
@@ -640,7 +643,7 @@ return view.extend({
 		this.wirelessWritable = wirelessWritable === true ? true : wirelessWritable === false ? false : null;
 		this.content = E('div', {}, this.sections(data));
 		poll.add(() => this.refresh().catch(error => this.notify(error)), 15);
-		return E('div', { class: 'cbi-map' }, [
+		return E('div', { class: 'cbi-map wrtmesh-page' }, [
 			wrtmesh.stylesheet(),
 			E('div', { class: 'wrtmesh-header' }, [
 				E('h2', {}, _('Mesh')),

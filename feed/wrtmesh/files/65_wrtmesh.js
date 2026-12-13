@@ -67,7 +67,8 @@ function groupClients(data) {
 		});
 	}
 
-	return groups.sort((a, b) => a.name.localeCompare(b.name));
+	return groups.sort((a, b) => Number(snapshotState(b.peer) === 'fresh') - Number(snapshotState(a.peer) === 'fresh') ||
+		a.name.localeCompare(b.name));
 }
 
 function updated(peer) {
@@ -126,7 +127,7 @@ return baseclass.extend({
 		};
 	},
 
-	render(result) {
+	render(result, options = {}) {
 		if (!result?.data) {
 			const error = result?.error || 'unavailable';
 			return E('p', { class: 'wrtmesh-client-state', 'data-state': error },
@@ -141,11 +142,10 @@ return baseclass.extend({
 
 		return E('div', { class: 'wrtmesh-overview' }, [
 			wrtmesh.stylesheet(),
-			E('h4', {}, _('Mesh topology')),
+			options.embedded ? null : E('h4', {}, _('Mesh topology')),
 			wrtmesh.topology(result.data),
-			E('h4', {}, _('Peer wireless clients')),
-			groups.some(group => group.clients.length) ? E('p', { class: 'cbi-section-descr' },
-				_('AP RX is from the client. AP TX is to the client. Rates are negotiated link rates.')) : null,
+			E('h4', {}, [_('Peer wireless clients'),
+				clients.length ? E('span', { class: 'wrtmesh-total' }, [String(clients.length)]) : null]),
 			groups.length ? E('div', { class: 'wrtmesh-client-statuses' }, groups.map(renderGroup)) :
 				E('p', { class: 'wrtmesh-client-state', 'data-state': 'no-peers' }, _('No peers configured.')),
 			clients.length ? wrtmesh.stationTable(clients, result.hints, { label: _('Peer wireless clients') }) : null

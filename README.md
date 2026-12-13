@@ -66,8 +66,8 @@ through a switch, and entries age out. The map shows unknown ports when the
 available evidence is incomplete. PPP dial-up next hops are omitted.
 
 The **Mesh** section in Overview shows the topology and a compact remote
-client table ordered by access node. SSID/node, client MAC, host/IP, signal and
-AP RX/TX are visible without opening client details. The host label prefers its
+client table ordered by access node. Host/IP, SSID/node, client MAC, signal and
+link rates are visible without opening client details. The host label prefers its
 name, then IPv4, then IPv6, and shows `?` only when all are unknown; the MAC
 remains visible for identification. Node snapshot freshness and failure notices
 are separate from the table. During roaming, overlapping fresh records are
@@ -76,12 +76,16 @@ Links from different APs are never combined. The native wireless table continues
 to show stations associated with the local AP.
 
 **Network → Mesh** uses the same compact client table and adds the reported
-wireless interface beside each SSID/node. Each client occupies one row; MLO
-links do not add subrows or repeat AP radio attributes. Missing or invalid RSSI
-shows `—`; valid negative RSSI and the client's own AP RX/TX measurements are
-preserved. Rates are negotiated link rates from the AP's perspective, not
-measured throughput. Both tables share rendering and host/IP formatting and
-adapt to narrow screens without per-client disclosure controls.
+wireless interface beside each SSID/node. Each client occupies one row, including
+MLO clients. Signal bars accompany RSSI in dBm. The arrows show negotiated link
+rates in Mbps from the client's perspective. ↓ means client download (AP TX)
+and ↑ means client upload (AP RX). Actual throughput depends on traffic and
+radio conditions. Missing or invalid measurements appear as `—`.
+
+The dashboard, Overview and Mesh views use the active theme's palette and
+adapt to the available width. On MaoFan, the dashboard fits the Mesh card to
+the same column as the wireless networks. On narrow screens the topology
+stacks vertically and each client keeps its signal and rates in view.
 
 **SSID roaming assistance** groups the existing peer states by SSID. The local
 radio summary appears once, with each peer's own summary beside its status.
@@ -355,7 +359,9 @@ copies of the modules. Set `WRTMESH_PLAYWRIGHT` or `WRTMESH_CHROMIUM` to
 use a non-default module or browser executable. The harness uses LuCI's
 Bootstrap desktop/mobile styles by default. For GlassTheme acceptance, set
 `WRTMESH_THEME_ROOT` to the static asset directory containing
-`glass/css/cascade.css`. Set `WRTMESH_SCREENSHOTS` to an output directory to
+`glass/css/cascade.css`. For MaoFan, point it to the directory containing
+`maofan/cascade.css` and set `WRTMESH_THEME=maofan`.
+Set `WRTMESH_SCREENSHOTS` to an output directory to
 capture desktop/mobile Overview and Mesh views with synthetic client data.
 
 Build a standalone signed APK with the checksum-pinned SDK:

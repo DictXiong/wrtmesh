@@ -134,18 +134,53 @@ function diagram(local, peers, gateways, links, bus) {
 		nodes.push({ id: gateway.id, label: gateway.address, subtitle: _('Gateway'),
 			x: 720, y: peerRow ? lastBranchY : (32 + lastBranchY) / 2 });
 	}
-	const byId = new Map(nodes.map(node => [node.id, node]));
 	const left = Math.min(...nodes.map(node => node.x)) - 120;
 	const width = Math.max(...nodes.map(node => node.x)) + 120 - left;
+	const wrapper = E('div', { class: 'wrtmesh-diagram' });
+	// Layout follows the card, including LuCI's collapsible navigation. Keep
+	// one readable map: shrinking the whole three-column SVG loses labels.
+	let narrow;
+	function layout(available) {
+		// Allow a small reduction while retaining 12px or larger node names.
+		const stack = available < width * .9 && width > 240;
+		if (stack === narrow)
+			return;
+		narrow = stack;
+		const placed = stack ? nodes.map((node, i) => ({ ...node, x: 120, y: 32 + i * 62 })) : nodes;
+		wrapper.replaceChildren(drawMap(placed, links, bus, local.bridge_mac, stack ? 0 : left, stack ? 240 : width, stack));
+		// Fit the actual glyphs. The SVG description and each node's title
+		// retain the complete name even when the visible label is abbreviated.
+		for (const label of wrapper.querySelectorAll('.wrtmesh-node-label')) {
+			const limit = label.parentNode.querySelector('.wrtmesh-count') ? 132 : 180;
+			if (label.getComputedTextLength() <= limit)
+				continue;
+			const chars = Array.from(label.textContent);
+			let end = label.textContent.length;
+			while (end && label.getSubStringLength(0, end) > limit - 14)
+				end -= chars.pop().length;
+			label.textContent = chars.join('') + '…';
+		}
+	}
+	if (typeof ResizeObserver !== 'undefined') {
+		const observer = new ResizeObserver(entries => layout(entries[0].contentRect.width));
+		observer.observe(wrapper);
+	}
+	else
+		layout(width);
+	return wrapper;
+}
+
+function drawMap(nodes, links, bus, localId, left, width, stack) {
+	const byId = new Map(nodes.map(node => [node.id, node]));
 	const height = Math.max(...nodes.map(node => node.y)) + 32;
 	const picture = svgElement('svg', {
 		viewBox: [left, 0, width, height].join(' '), width, height,
-		class: 'wrtmesh-map', role: 'img', 'aria-label': _('Mesh topology'),
-		style: 'min-width:' + width + 'px'
+		class: 'wrtmesh-map', role: 'img', 'aria-label': _('Mesh topology')
 	});
-	function line(x1, y1, x2, y2, title, known, shared) {
-		const segment = svgElement('line', {
-			x1, y1, x2, y2, class: shared ? 'wrtmesh-line wrtmesh-line-shared' : 'wrtmesh-line',
+	function line(x1, y1, x2, y2, title, known, shared, via) {
+		const segment = svgElement('path', {
+			d: via == null ? `M${x1} ${y1} L${x2} ${y2}` : `M${x1} ${y1} H${via} V${y2} H${x2}`,
+			class: shared ? 'wrtmesh-line wrtmesh-line-shared' : 'wrtmesh-line',
 			'stroke-dasharray': known ? 'none' : '5 5'
 		});
 		segment.appendChild(svgElement('title', {}, title));
@@ -159,11 +194,12 @@ function diagram(local, peers, gateways, links, bus) {
 		const from = byId.get(link.from), to = byId.get(link.to);
 		if (!from || !to || from === to)
 			continue;
-		line(from.x, from.y, to.x, to.y, link.label, !!link.path?.port, false);
+		line(from.x, from.y, to.x, to.y, link.label, !!link.path?.port, false, stack ? (link.gateway ? 232 : 8) : null);
 	}
 	if (bus) {
-		const trunkX = 570, gateway = byId.get(bus.gateway);
-		line(trunkX, 32, trunkX, lastBranchY, _('Shared Ethernet'), true, true);
+		const trunkX = stack ? 232 : 570, gateway = byId.get(bus.gateway);
+		const endY = Math.max(gateway.y, ...Array.from(bus.branches.keys(), id => byId.get(id).y));
+		line(trunkX, 32, trunkX, endY, _('Shared Ethernet'), true, true);
 		line(trunkX, gateway.y, gateway.x, gateway.y, _('Shared gateway'), true, true);
 		for (const [id, uplink] of bus.branches) {
 			const node = byId.get(id);
@@ -175,15 +211,15 @@ function diagram(local, peers, gateways, links, bus) {
 		const title = [node.label, node.subtitle, node.badge?.title].filter(Boolean).join(' · ');
 		group.appendChild(svgElement('title', {}, title));
 		group.appendChild(svgElement('rect', {
-			x: node.x - 98, y: node.y - 22, width: 196, height: 44, rx: 8,
-			class: node.id === local.bridge_mac ? 'wrtmesh-node wrtmesh-node-local' : 'wrtmesh-node'
+			x: node.x - 100, y: node.y - 24, width: 200, height: 48, rx: 11,
+			class: 'wrtmesh-node' + (node.id === localId ? ' wrtmesh-node-local' :
+				node.badge?.unknown ? ' wrtmesh-node-unknown' : '')
 		}));
 		const textX = node.x - (node.badge ? 20 : 0);
-		const limit = node.badge ? 18 : 23;
 		group.appendChild(svgElement('text', {
 			x: textX, y: node.y - (node.subtitle ? 8 : 0), 'text-anchor': 'middle',
 			'dominant-baseline': 'central', class: 'wrtmesh-node-label'
-		}, node.label.length > limit ? node.label.slice(0, limit - 1) + '…' : node.label));
+		}, node.label));
 		if (node.subtitle)
 			group.appendChild(svgElement('text', {
 				x: textX, y: node.y + 9, 'text-anchor': 'middle', 'dominant-baseline': 'central',
@@ -196,19 +232,27 @@ function diagram(local, peers, gateways, links, bus) {
 			}));
 			group.appendChild(svgElement('text', {
 				x: node.x + 69, y: node.y, 'text-anchor': 'middle', 'dominant-baseline': 'central',
-				fill: 'white', 'font-size': 13
+				class: 'wrtmesh-count-label' + (node.badge.unknown ? ' wrtmesh-count-missing' : '')
 			}, node.badge.text));
 		}
 		picture.appendChild(group);
 	}
 	picture.appendChild(svgElement('desc', {}, nodes.map(node =>
 		[node.label, node.subtitle, node.badge?.title].filter(Boolean).join(' · ')).join('. ')));
-	return E('div', { class: 'wrtmesh-diagram' }, picture);
+	return picture;
 }
 
 function rate(value) {
 	// C7 hostapd multiplies the driver's kbit/s rate by 100 in its ubus reply.
-	return value == null ? '—' : '%.1f\xa0%s'.format(value / 100000, _('Mbit/s'));
+	return Number.isFinite(value) && value > 0 ? (value / 100000).toFixed(1) + '\xa0Mbps' : '—';
+}
+
+function rateLine(direction, label, value) {
+	const arrow = svgElement('svg', { viewBox: '0 0 16 16', width: 13, height: 13, 'aria-hidden': 'true' });
+	arrow.appendChild(svgElement('path', { d: direction === 'down' ? 'M8 2v12M3 9l5 5 5-5' : 'M8 14V2M3 7l5-5 5 5' }));
+	return E('span', { class: 'wrtmesh-rate', title: label, 'data-direction': direction }, [
+		arrow, E('span', { class: 'wrtmesh-sr' }, label + ' '), E('span', {}, [value])
+	]);
 }
 
 function pathDetails(key, title, content) {
@@ -236,7 +280,7 @@ return baseclass.extend({
 	nodeName,
 
 	stylesheet() {
-		return E('link', { rel: 'stylesheet', href: L.resource('wrtmesh.css') + '?v=6.5.1' });
+		return E('link', { rel: 'stylesheet', href: L.resource('wrtmesh.css') + '?v=6.5.3' });
 	},
 
 	topology(data) {
@@ -302,13 +346,10 @@ return baseclass.extend({
 
 	stationNetwork(station, interfaces = []) {
 		const kind = station.remote ? _('Mesh peer') : _('This device');
-		return E('span', { class: 'ifacebadge wrtmesh-network', title: station.node }, [
-			E('img', { src: L.resource('icons/wifi.svg'), alt: '' }),
-			E('span', {}, [
-				station.ssid || station.iface || '—',
-				E('small', { class: 'wrtmesh-secondary' }, [
-					[...interfaces, kind, station.node && station.node !== kind ? station.node : null].filter(Boolean).join(' · ')
-				])
+		return E('span', { class: 'wrtmesh-network', title: station.node }, [
+			E('span', {}, [station.ssid || station.iface || '—']),
+			E('small', { class: 'wrtmesh-secondary' }, [
+				[...interfaces, station.node || kind].filter(Boolean).join(' · ')
 			])
 		]);
 	},
@@ -329,7 +370,7 @@ return baseclass.extend({
 	// Only formats the caller's observations. Overview owns overlap selection;
 	// the Mesh page passes each local/peer record through without deduplication.
 	stationTable(stations, hints, options = {}) {
-		const headings = [_('Network'), _('MAC address'), _('Host'), _('Signal'), _('Negotiated rate (AP RX / TX)')];
+		const headings = [_('Host'), _('Network'), _('MAC address'), _('Signal'), _('Link rate')];
 		const bodies = stations.map((station, index) => {
 			const observations = station.associations || [station];
 			const first = observations[0];
@@ -345,11 +386,11 @@ return baseclass.extend({
 			return E('tbody', { class: 'wrtmesh-client-entry', role: 'rowgroup',
 				'data-client': station.clientKey || JSON.stringify([station.node, first.mac, first.ssid, index]) },
 				E('tr', { class: 'tr wrtmesh-client-summary', role: 'row' }, [
-					clientCell(headings[0], network, 'network'),
-					clientCell(headings[1], mac, 'mac'),
-					clientCell(headings[2], this.stationHost(observations, hints), 'host'),
+					clientCell(headings[0], this.stationHost(observations, hints), 'host'),
+					clientCell(headings[1], network, 'network'),
+					clientCell(headings[2], mac, 'mac'),
 					clientCell(headings[3], this.stationSignal(first.signal), 'signal'),
-					clientCell(headings[4], this.stationRates(first, true), 'rates')
+					clientCell(headings[4], this.stationRates(first), 'rates')
 				]));
 		});
 		return E('div', { class: 'wrtmesh-client-list' }, E('table', { class: 'table wrtmesh-client-table',
@@ -394,19 +435,22 @@ return baseclass.extend({
 	stationSignal(value) {
 		if (!Number.isFinite(value) || value < -127 || value >= 0)
 			return E('span', {}, ['—']);
-		const quality = Math.max(0, Math.min(100, (value + 110) / 70 * 100));
-		const icon = quality === 0 ? '000-000' : quality < 25 ? '000-025' :
-			quality < 50 ? '025-050' : quality < 75 ? '050-075' : '075-100';
-		return E('span', { class: 'ifacebadge wrtmesh-signal', 'data-signal': value }, [
-			E('img', { src: L.resource('icons/signal-' + icon + '.svg'), alt: '' }),
+		const bars = value >= -60 ? 4 : value >= -70 ? 3 : value >= -80 ? 2 : 1;
+		return E('span', { class: 'wrtmesh-signal', 'data-signal': value }, [
+			E('span', { class: 'wrtmesh-bars', 'data-bars': bars, 'aria-hidden': 'true' },
+				[1, 2, 3, 4].map(i => E('i', { class: i <= bars ? 'is-on' : null }))),
 			E('span', {}, ['%d\xa0%s'.format(value, _('dBm'))])
 		]);
 	},
 
-	stationRates(station, apView) {
+	stationRates(station) {
+		// Use the client's direction, even though hostapd samples at the AP.
+		const down = rate(station.tx), up = rate(station.rx);
+		if (down === '—' && up === '—')
+			return E('span', { class: 'wrtmesh-secondary' }, '—');
 		return E('span', { class: 'wrtmesh-rates' }, [
-			E('span', { title: apView ? _('AP RX rate') : _('RX Rate') }, [rate(station.rx)]),
-			E('span', { title: apView ? _('AP TX rate') : _('TX Rate') }, [rate(station.tx)])
+			rateLine('down', _('Download (AP TX)'), down),
+			rateLine('up', _('Upload (AP RX)'), up)
 		]);
 	}
 });

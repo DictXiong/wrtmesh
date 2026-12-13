@@ -1,167 +1,256 @@
+/* Use the active theme's palette. The status include and the management
+ * view can also be installed without MaoFan. */
+.wrtmesh-overview,
+.wrtmesh-page,
+.wrtmesh-table,
+.wrtmesh-ssid-choices {
+	--wm-surface: var(--mf-card, var(--color-bg-elevated, Canvas));
+	--wm-border: var(--mf-border, color-mix(in srgb, currentColor 16%, transparent));
+	--wm-subtle: var(--mf-card-subtle, color-mix(in srgb, currentColor 5%, transparent));
+	--wm-muted: var(--mf-muted, color-mix(in srgb, currentColor 75%, transparent));
+	--wm-accent: var(--mf-accent, #18a3ba);
+	--wm-ok: var(--mf-ok-fg, var(--success-color-high, #15803d));
+	--wm-danger: var(--mf-danger-fg, var(--error-color-high, #b91c1c));
+	color: var(--mf-ink, inherit);
+	min-width: 0;
+}
+
+.wrtmesh-page {
+	max-width: 1520px;
+	margin-inline: auto;
+}
+
 .wrtmesh-header,
-.wrtmesh-actions {
+.wrtmesh-actions,
+.wrtmesh-peer-status {
 	display: flex;
 	align-items: center;
 	flex-wrap: wrap;
-	gap: .5rem;
+	gap: 8px;
 }
 
 .wrtmesh-header {
 	justify-content: space-between;
+	margin-bottom: 8px;
 }
 
 .wrtmesh-header h2 {
 	margin: 0;
 }
 
-.wrtmesh-section {
-	margin-block: 1rem;
+.wrtmesh-toggle {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-block: 10px;
+	cursor: pointer;
 }
 
-.wrtmesh-table,
-.wrtmesh-diagram {
+.wrtmesh-toggle input {
+	margin: 0;
+}
+
+.wrtmesh-section > .wrtmesh-actions {
+	margin-block: 8px;
+}
+
+.wrtmesh-section {
+	margin-block: 16px;
+}
+
+.wrtmesh-table {
+	container: wrtmesh-peers / inline-size;
 	max-width: 100%;
-	overflow-x: auto;
+}
+
+.wrtmesh-table .td {
+	overflow-wrap: anywhere;
+	white-space: normal;
 }
 
 .wrtmesh-peer-status {
-	display: inline-flex;
-	align-items: center;
-	gap: .4em;
+	flex-wrap: nowrap;
 }
 
-.wrtmesh-peer-status::before {
+.wrtmesh-peer-status::before,
+.wrtmesh-client-state > span:first-child::before {
 	content: "";
-	width: .5em;
-	height: .5em;
+	display: inline-block;
+	width: 7px;
+	height: 7px;
+	flex: none;
 	border-radius: 50%;
-	background: currentColor;
-	opacity: .45;
+	background: var(--wm-muted);
 }
 
-.wrtmesh-peer-status.wrtmesh-online::before {
-	background: #15803d;
-	opacity: 1;
+.wrtmesh-client-state > span:first-child::before {
+	margin-inline-end: 6px;
+	vertical-align: .12em;
 }
 
+.wrtmesh-online::before,
+.wrtmesh-client-state:is([data-state="fresh"], [data-state="overlap"], [data-state="empty"]) > span:first-child::before {
+	background: var(--wm-ok);
+}
+
+.wrtmesh-client-state:is([data-state="unreachable"], [data-state="forbidden"]) > span:first-child::before {
+	background: var(--wm-danger);
+}
+
+.wrtmesh-client-state[data-state="stale"] > span:first-child::before {
+	background: var(--mf-down, #e67e22);
+}
+
+/* Node labels keep their size as the map switches between rows and columns. */
 .wrtmesh-topology {
-	--wrtmesh-accent: #2563eb;
-	margin-block: .6rem 1rem;
+	overflow-wrap: anywhere;
+}
+
+.wrtmesh-diagram {
+	padding-block: 12px;
+	border-radius: 12px;
+	background: radial-gradient(circle, var(--wm-border) 1px, transparent 1px) center / 16px 16px var(--wm-subtle);
 }
 
 .wrtmesh-map {
 	display: block;
-	height: auto;
 	max-width: 100%;
+	height: auto;
+	margin-inline: auto;
 }
 
 .wrtmesh-line {
-	stroke: currentColor;
-	stroke-opacity: .55;
+	fill: none;
+	stroke: var(--wm-muted);
+	stroke-width: 1.5;
+	stroke-linejoin: round;
 	stroke-linecap: round;
 }
 
 .wrtmesh-line-shared {
-	stroke: var(--wrtmesh-accent);
+	stroke: var(--wm-accent);
 	stroke-width: 2;
-	stroke-opacity: 1;
 }
 
 .wrtmesh-node {
-	fill: var(--color-bg-elevated, Canvas);
-	stroke: currentColor;
-	stroke-opacity: .35;
+	fill: var(--wm-surface);
+	stroke: var(--wm-border);
+	stroke-width: 1.5;
 }
 
 .wrtmesh-node-local {
-	stroke: var(--wrtmesh-accent);
-	stroke-opacity: 1;
+	stroke: var(--wm-accent);
 }
 
-.wrtmesh-node-label,
-.wrtmesh-node-subtitle {
-	fill: currentColor;
+.wrtmesh-node-unknown {
+	stroke-dasharray: 5 4;
 }
 
 .wrtmesh-node-label {
+	fill: currentColor;
 	font-size: 14px;
 	font-weight: 600;
 }
 
 .wrtmesh-node-subtitle {
+	fill: var(--wm-muted);
 	font-size: 12px;
-	opacity: .75;
 }
 
 .wrtmesh-count {
-	fill: var(--wrtmesh-accent);
+	fill: var(--mf-info-bg, color-mix(in srgb, var(--wm-accent) 16%, transparent));
 }
 
 .wrtmesh-count-unknown {
-	fill: #64748b;
+	fill: var(--wm-subtle);
+}
+
+.wrtmesh-count-label {
+	fill: var(--mf-info-fg, currentColor);
+	font-size: 13px;
+	font-weight: 650;
+}
+
+.wrtmesh-count-missing {
+	fill: var(--wm-muted);
 }
 
 .wrtmesh-paths {
-	border-top: 1px solid color-mix(in srgb, currentColor 16%, transparent);
-	padding-top: .5rem;
+	margin-block: 10px;
+	font-size: 13px;
 }
 
-.wrtmesh-paths summary {
+.wrtmesh-paths summary,
+.wrtmesh-network-advanced > summary {
 	cursor: pointer;
+	color: var(--mf-info-fg, inherit);
+	font-weight: 550;
 }
 
+.wrtmesh-paths[open] > summary,
 .wrtmesh-paths li {
-	margin-block: .3rem;
-}
-
-.wrtmesh-network img {
-	width: 24px;
-	height: 24px;
-}
-
-.wrtmesh-secondary,
-.wrtmesh-rates > span {
-	display: block;
+	margin-bottom: 6px;
 }
 
 .wrtmesh-secondary {
-	opacity: .78;
+	display: block;
+	color: var(--wm-muted, inherit);
 }
 
-.wrtmesh-rates {
-	font-variant-numeric: tabular-nums;
-	white-space: nowrap;
+.wrtmesh-overview > h4 {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font-size: 14px;
+	line-height: 1.45;
+	font-weight: 650;
+	margin: 16px 0 10px;
+}
+
+.wrtmesh-total {
+	background: var(--mf-info-bg, var(--wm-subtle));
+	color: var(--mf-info-fg, inherit);
+	padding: 2px 8px;
+	line-height: 1.5;
+	border-radius: 1rem;
+	font-size: 12px;
 }
 
 .wrtmesh-client-statuses {
 	display: flex;
 	flex-wrap: wrap;
-	gap: .4rem 1.4rem;
-	margin-block: .6rem;
+	gap: 8px;
+	margin-bottom: 12px;
 }
 
 .wrtmesh-client-group {
-	max-width: 100%;
+	flex: 0 1 auto;
+	min-width: 0;
+	padding: 9px 12px;
+	border: 1px solid var(--wm-border);
+	border-radius: 11px;
+	overflow-wrap: anywhere;
 }
 
 .wrtmesh-client-group h5 {
 	margin: 0;
-	font-size: inherit;
-	overflow-wrap: anywhere;
+	font-size: 13px;
+	font-weight: 600;
+	line-height: 1.5;
 }
 
 .wrtmesh-client-state {
 	display: flex;
+	align-items: center;
 	flex-wrap: wrap;
-	gap: .2rem .65rem;
-	margin-block: .15rem;
-	font-size: .9em;
+	gap: 2px 10px;
+	margin: 3px 0 0;
+	font-size: 12px;
+	color: var(--wm-muted, inherit);
 }
 
-.wrtmesh-client-state[data-state="forbidden"] > span,
-.wrtmesh-client-state[data-state="unreachable"] > span,
-.wrtmesh-client-state[data-state="stale"] > span {
-	font-weight: 600;
+.wrtmesh-client-state > span:first-child {
+	color: var(--mf-ink, inherit);
 }
 
 .wrtmesh-client-list {
@@ -170,98 +259,114 @@
 	min-width: 0;
 }
 
-.wrtmesh-client-table {
+.table.wrtmesh-client-table {
 	width: 100%;
 	table-layout: fixed;
-}
-
-.table.wrtmesh-client-table .tr .td,
-.table.wrtmesh-client-table .tr.table-titles .th {
-	padding: .5rem .55rem;
-	text-align: start;
-	vertical-align: top;
-	overflow-wrap: anywhere;
-}
-
-.table.wrtmesh-client-table .tr.table-titles .th {
-	white-space: normal;
-}
-
-.wrtmesh-client-table .th:nth-child(1) { width: 27%; }
-.wrtmesh-client-table .th:nth-child(2) { width: 18%; }
-.wrtmesh-client-table .th:nth-child(3) { width: 22%; }
-.wrtmesh-client-table .th:nth-child(4) { width: 13%; }
-.wrtmesh-client-table .th:nth-child(5) { width: 20%; }
-
-.wrtmesh-client-table .wrtmesh-network {
-	display: inline-flex;
-	align-items: center;
-	gap: .4rem;
-	max-width: 100%;
-	min-width: 0;
 	margin: 0;
-	white-space: normal;
 }
 
-.wrtmesh-client-table .wrtmesh-network > img {
-	flex: none;
-}
-
-.wrtmesh-client-table .wrtmesh-network > span,
-.wrtmesh-client-table .wrtmesh-network small {
-	min-width: 0;
-	white-space: normal;
+.table.wrtmesh-client-table .tr.table-titles > .th,
+.wrtmesh-client-list .table.wrtmesh-client-table .wrtmesh-client-entry .wrtmesh-client-summary > .td {
+	box-sizing: border-box;
+	padding: 9px 10px;
+	text-align: start;
+	vertical-align: middle;
 	overflow-wrap: anywhere;
+	white-space: normal;
+	line-height: 1.45;
+	font-size: 13px;
 }
 
-.wrtmesh-client-table .wrtmesh-network small {
-	margin-top: .1rem;
-	font-size: .85em;
+.table.wrtmesh-client-table .tr.table-titles > .th {
+	background: var(--wm-subtle);
+	color: var(--wm-muted);
+	font-size: 12px;
+	font-weight: 600;
 }
 
-.wrtmesh-client-mac,
-.wrtmesh-host {
-	display: block;
-	min-width: 0;
-	overflow-wrap: anywhere;
-}
+.wrtmesh-client-table .th:nth-child(3) { width: 172px; }
+.wrtmesh-client-table .th:nth-child(4) { width: 120px; }
+.wrtmesh-client-table .th:nth-child(5) { width: 130px; }
 
-.wrtmesh-client-mac > span {
-	display: block;
-}
-
-.wrtmesh-client-address {
-	font-variant-numeric: tabular-nums;
+.wrtmesh-client-entry:hover .td {
+	background: var(--wm-subtle);
 }
 
 .wrtmesh-client-table .wrtmesh-secondary {
-	font-size: .85em;
-	line-height: 1.4;
+	font-size: 12px;
+	margin-top: 1px;
 }
 
-.wrtmesh-client-table .wrtmesh-signal {
-	min-width: 0;
-	margin: 0;
-	padding: .15rem .35rem;
-	gap: .25rem;
+.wrtmesh-host > span {
+	font-weight: 600;
+}
+
+.wrtmesh-client-address {
+	display: block;
+	font: 12px/1.5 ui-monospace, monospace;
+	color: var(--wm-muted);
+}
+
+.wrtmesh-signal,
+.wrtmesh-rate {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	font-variant-numeric: tabular-nums;
+	font-size: 12px;
+	font-weight: 550;
 	white-space: nowrap;
+	line-height: 1.55;
 }
 
-.wrtmesh-client-table .wrtmesh-signal img {
-	width: 16px;
-	height: 16px;
-	margin: 0;
+.wrtmesh-bars {
+	display: inline-flex;
+	align-items: flex-end;
+	gap: 1.5px;
+	color: var(--wm-ok);
 }
 
-.wrtmesh-client-entry + .wrtmesh-client-entry {
-	border-top: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+.wrtmesh-bars[data-bars="2"] { color: var(--mf-warn, #e67e22); }
+.wrtmesh-bars[data-bars="1"] { color: var(--mf-danger, var(--wm-danger)); }
+.wrtmesh-bars i {
+	width: 3px;
+	height: 4px;
+	border-radius: 1px;
+	background: var(--wm-border);
 }
 
-@container wrtmesh-clients (max-width: 52rem) {
-	.wrtmesh-client-table {
+.wrtmesh-bars i:nth-child(2) { height: 7px; }
+.wrtmesh-bars i:nth-child(3) { height: 10px; }
+.wrtmesh-bars i:nth-child(4) { height: 13px; }
+.wrtmesh-bars i.is-on { background: currentColor; }
+
+.wrtmesh-rate svg {
+	flex: none;
+	fill: none;
+	stroke: var(--mf-down, #e67e22);
+	stroke-width: 1.8;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+.wrtmesh-rate[data-direction="up"] svg {
+	stroke: var(--mf-up, var(--wm-accent));
+}
+
+.wrtmesh-sr {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+}
+
+/* Pair the host and SSID with their radio metrics, including at phone
+ * widths. Keep column headings in the accessibility tree. */
+@container wrtmesh-clients (max-width: 700px) {
+	.table.wrtmesh-client-table {
 		display: block;
 	}
-
 	.wrtmesh-client-table > thead {
 		position: absolute;
 		width: 1px;
@@ -269,50 +374,90 @@
 		overflow: hidden;
 		clip-path: inset(50%);
 	}
-
-	.wrtmesh-client-table > .wrtmesh-client-entry {
+	.wrtmesh-client-table > tbody {
 		display: block;
-		margin-block: .5rem;
-		border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
-		border-radius: .4rem;
 	}
-
+	.wrtmesh-client-table .tr {
+		margin: 0;
+	}
 	.wrtmesh-client-table .wrtmesh-client-summary {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-		width: 100%;
+		align-items: start;
+		grid-template-columns: minmax(0, 1fr) max-content;
+		grid-template-areas: "host signal" "network rates" "mac rates";
+		gap: 5px 10px;
+		padding-block: 10px;
+		border-top: 1px solid var(--wm-border);
 	}
-
-	.wrtmesh-client-table .wrtmesh-client-entry .td {
+	.wrtmesh-client-list .table.wrtmesh-client-table .wrtmesh-client-entry .wrtmesh-client-summary > .td {
 		display: block;
-		min-width: 0;
 		width: auto;
-		padding: .4rem .55rem;
-		font-size: inherit;
-		text-align: start;
+		min-width: 0;
+		padding: 0;
+		border: 0;
 	}
-
-	.wrtmesh-client-table .wrtmesh-client-entry .td::before {
+	.wrtmesh-client-host-cell { grid-area: host; }
+	.wrtmesh-client-network-cell { grid-area: network; }
+	.wrtmesh-client-mac-cell { grid-area: mac; }
+	.wrtmesh-client-signal-cell { grid-area: signal; }
+	.wrtmesh-client-rates-cell { grid-area: rates; }
+	.wrtmesh-client-entry .wrtmesh-client-address { font-size: 11px; }
+	.wrtmesh-client-entry .wrtmesh-client-signal-cell,
+	.wrtmesh-client-entry .wrtmesh-client-rates-cell {
+		justify-self: end;
+	}
+	.wrtmesh-client-entry .wrtmesh-rate { justify-content: flex-end; }
+	.wrtmesh-client-entry .wrtmesh-client-rates-cell::before {
 		content: attr(data-label);
 		display: block;
-		margin-bottom: .15rem;
-		font-size: .8em;
-		font-weight: 600;
-		opacity: .8;
+		text-align: end;
+		color: var(--wm-muted);
+		font-size: 11px;
 	}
+}
 
-	.wrtmesh-client-table .wrtmesh-client-host-cell {
+@container wrtmesh-peers (max-width: 800px) {
+	.wrtmesh-table .table,
+	.wrtmesh-table .table tbody,
+	.wrtmesh-table .table .tr:not(.table-titles) {
+		display: block;
+	}
+	.wrtmesh-table .table .tr.table-titles {
+		display: none;
+	}
+	.wrtmesh-table .table .tr:not(.table-titles) {
+		padding-block: 8px;
+		margin: 0;
+		border-top: 1px solid var(--wm-border);
+	}
+	.wrtmesh-table .table .tr:not(.table-titles):not(.placeholder) > .td {
+		display: grid;
+		box-sizing: border-box;
+		grid-template-columns: minmax(0, 32%) minmax(0, 1fr);
+		gap: 8px;
+		width: 100%;
+		border: 0;
+		padding: 4px 0;
+	}
+	.wrtmesh-table .table .td[data-label]::before {
+		content: attr(data-label);
+		color: var(--wm-muted);
+		font-size: 12px;
+	}
+	.wrtmesh-table .td .wrtmesh-actions,
+	.wrtmesh-table .td > button {
 		grid-column: 1 / -1;
+		justify-self: start;
 	}
 }
 
 .wrtmesh-ssid-choices,
-.wrtmesh-roaming-networks {
+.wrtmesh-page .wrtmesh-roaming-networks {
 	display: grid;
 	grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
 	gap: .65rem;
 	padding: 0;
-	margin-block: .7rem;
+	margin: 10px 0 0;
 	list-style: none;
 }
 
@@ -321,8 +466,9 @@
 	align-items: flex-start;
 	gap: .65rem;
 	padding: .65rem .75rem;
-	border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
-	border-radius: .4rem;
+	border: 1px solid var(--wm-border);
+	border-radius: 12px;
+	background: var(--wm-subtle);
 	cursor: pointer;
 	overflow-wrap: anywhere;
 }
@@ -336,16 +482,23 @@
 	margin-block: 1rem;
 }
 
-.wrtmesh-network-advanced > summary {
-	cursor: pointer;
+.wrtmesh-roaming-groups {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
+	gap: 12px;
 }
 
 .wrtmesh-roaming-group {
-	margin-block: .85rem;
+	padding: 12px;
+	border-radius: 12px;
+	border: 1px solid var(--wm-border);
+	min-width: 0;
 }
 
 .wrtmesh-roaming-group > h4 {
-	margin-block: .4rem;
+	margin: 0;
+	font-size: 14px;
+	line-height: 1.5;
 	overflow-wrap: anywhere;
 }
 
@@ -354,9 +507,20 @@
 	flex-direction: column;
 	gap: .3rem;
 	padding: .7rem .85rem;
-	border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
-	border-radius: .4rem;
+	border: 1px solid var(--wm-border);
+	border-radius: 12px;
+	background: var(--wm-subtle);
+	color: var(--mf-ink, inherit);
+	font-size: 13px;
 	overflow-wrap: anywhere;
+}
+
+.wrtmesh-roaming-network .wrtmesh-secondary {
+	font-size: 12px;
+}
+
+.wrtmesh-local-network > .wrtmesh-network-advanced {
+	margin-block: 4px 0;
 }
 
 .wrtmesh-roaming-state {
@@ -364,12 +528,12 @@
 }
 
 .wrtmesh-roaming-state[data-state="active"] {
-	color: var(--success-color-high, #15803d);
+	color: var(--wm-ok);
 }
 
 .wrtmesh-roaming-state[data-state="error"],
 .wrtmesh-roaming-state[data-state="mismatch"] {
-	color: var(--error-color-high, #b91c1c);
+	color: var(--wm-danger);
 }
 
 .wrtmesh-ssid-local {

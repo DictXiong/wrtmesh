@@ -15,9 +15,12 @@ if (!luci)
 
 const repo = path.resolve(__dirname, '..');
 const themeRoot = process.env.WRTMESH_THEME_ROOT;
-const themeAvailable = !!themeRoot && fs.existsSync(path.join(themeRoot, 'glass/css/cascade.css'));
+const themeCss = process.env.WRTMESH_THEME === 'maofan' ? 'maofan/cascade.css' : 'glass/css/cascade.css';
+const themeAvailable = !!themeRoot && fs.existsSync(path.join(themeRoot, themeCss));
+if (process.env.WRTMESH_THEME)
+	assert(themeAvailable, 'requested theme stylesheet missing: ' + themeCss);
 const bootstrapRoot = path.join(luci, 'themes/luci-theme-bootstrap/htdocs/luci-static');
-const themeHrefs = themeAvailable ? ['/luci-static/glass/css/cascade.css'] :
+const themeHrefs = themeAvailable ? ['/luci-static/' + themeCss] :
 	['cascade.css', 'mobile.css'].filter(name => fs.existsSync(path.join(bootstrapRoot, 'bootstrap', name)))
 		.map(name => '/luci-static/bootstrap/' + name);
 const screenshotDir = process.env.WRTMESH_SCREENSHOTS;
@@ -372,6 +375,8 @@ async function assertFits(page, label) {
 }
 
 async function assertFlatClients(page) {
+	if (await page.locator('.wrtmesh-diagram').count())
+		await page.locator('.wrtmesh-map').first().waitFor();
 	for (const link of await page.locator('main link[rel="stylesheet"]').all()) {
 		const style = await link.evaluate(node => ({ href: node.href,
 			rules: node.sheet?.cssRules.length || 0 }));
@@ -385,8 +390,11 @@ async function assertFlatClients(page) {
 	}
 	for (const label of await page.locator('.wrtmesh-map .wrtmesh-node-label').all()) {
 		assert(await label.evaluate(node => node.ownerSVGElement.getScreenCTM().a * parseFloat(getComputedStyle(node).fontSize) >= 12),
-			'narrow topology retains readable text in its existing scroll container');
+			'narrow topology retains readable text');
 	}
+	for (const diagram of await page.locator('.wrtmesh-diagram').all())
+		assert(await diagram.evaluate(node => node.scrollWidth <= node.clientWidth + 1),
+			'topology fits its container without horizontal scrolling');
 	assert.equal(await page.locator('.wrtmesh-client-table details, .wrtmesh-client-table summary').count(), 0,
 		'client identity and diagnostics are visible without per-client disclosure');
 	assert.equal(await page.locator('details.wrtmesh-client-details').count(), 0, 'old client disclosure triangles are gone');
@@ -399,6 +407,7 @@ const presentationPeers = [peer('11', '书房 AP', 'fresh', [
 	station('40', { iface: 'ap-iot', ssid: 'Example IoT', freq: 2437, channel: 6,
 		bssid: '02:00:00:00:04:40', signal: -68, rx: 6500000, tx: 7200000 }),
 	station('41', { ipv6: 'fd42:1234:5678:9abc:1111:2222:3333:4444', iface: 'ap-office',
+		signal: -83, tx: 0, rx: 6500000,
 		freq: 5180, bssid: '02:00:00:00:04:41' }),
 	station('42', { name: '示例 MLD 终端', mac: '02:00:00:00:03:42', mld: '02:00:00:00:03:42',
 		signal: null, rx: null, tx: null })
@@ -410,6 +419,13 @@ async function presentationAcceptance(browser) {
 		const overviewTable = page.locator('.wrtmesh-overview .wrtmesh-client-table');
 		assert.equal(await overviewTable.locator('thead th').count(), 5, 'compact Overview has five shared columns');
 		assert.equal(await overviewTable.locator('[data-client]').count(), 5, 'Overview keeps each reported remote client');
+		const weak = overviewTable.locator('[data-client]').filter({ hasText: 'fd42:' });
+		assert.equal(await weak.locator('.wrtmesh-bars .is-on').count(), 1);
+		assert.match(await weak.locator('[data-direction="down"]').textContent(), /—$/);
+		assert.match(await weak.locator('[data-direction="up"]').textContent(), /65\.0\sMbps/);
+		const missing = overviewTable.locator('[data-client]').filter({ hasText: '示例 MLD 终端' });
+		assert.equal(await missing.locator('.wrtmesh-client-signal-cell').innerText(), '—');
+		assert.equal(await missing.locator('.wrtmesh-client-rates-cell').innerText(), '—');
 		assert.equal(await overviewTable.locator('.wrtmesh-client-link-row').count(), 0);
 		assert.equal(await page.locator('#wifi_assoclist_table').getByText('02:00:00:00:02:20').count(), 1,
 			'native local Wi-Fi station remains in the stock include');
@@ -430,8 +446,8 @@ async function presentationAcceptance(browser) {
 			'AP radio properties and link details do not repeat in client rows');
 		assert.match(await table.textContent(), /fd42:1234:5678:9abc:1111:2222:3333:4444/,
 			'long IPv6 remains inspectable');
-		assert.equal(await page.getByRole('img', { name: 'Mesh topology' }).count(), 1, 'Mesh topology remains available');
 		await assertFlatClients(page);
+		assert.equal(await page.getByRole('img', { name: 'Mesh topology' }).count(), 1, 'Mesh topology remains available');
 		await assertFits(page, 'Mesh ' + width);
 		assert.deepEqual(errors, [], 'no browser or console errors at width ' + width);
 		await page.close();
@@ -455,7 +471,7 @@ async function presentationAcceptance(browser) {
 async function capturePresentation(browser) {
 	if (!screenshotDir)
 		return;
-	assert(themeAvailable, 'screenshots require the actual GlassTheme static root');
+	assert(themeAvailable, 'screenshots require the actual theme static root');
 	for (const [name, location, contents] of [
 		['wrtmesh.js', 'wrtmesh.js', scripts.mesh],
 		['wrtmesh-view.js', 'view/network/wrtmesh.js', scripts.management],
@@ -483,7 +499,7 @@ async function capturePresentation(browser) {
 	}
 	fs.writeFileSync(path.join(screenshotDir, 'browser-evidence.json'), JSON.stringify({
 		source: 'actual LuCI status loader, stock Wi-Fi include and current wrtmesh frontend; synthetic RPC fixtures',
-		theme: path.join(themeRoot, 'glass/css/cascade.css'),
+		theme: path.join(themeRoot, themeCss),
 		acceptance: {
 			browser: browser.version(), widths: [320, 390, 640, 768, 1024, 1300, 1600],
 			emptyMeshWidths: [320, 390],
@@ -496,7 +512,7 @@ async function capturePresentation(browser) {
 			'65_wrtmesh.js': scripts.include, 'wrtmesh.css': stylesheet,
 			'zh_Hans/wrtmesh.po': fs.readFileSync(path.join(repo, 'feed/wrtmesh/po/zh_Hans/wrtmesh.po')),
 			'tests/test-luci-browser.cjs': fs.readFileSync(__filename),
-			'glass/css/cascade.css': fs.readFileSync(path.join(themeRoot, 'glass/css/cascade.css'))
+			[themeCss]: fs.readFileSync(path.join(themeRoot, themeCss))
 		}).map(([name, contents]) => [name, crypto.createHash('sha256').update(contents).digest('hex')])),
 		screenshots: screenshotResults
 	}, null, 2) + '\n');
@@ -531,7 +547,11 @@ async function capturePresentation(browser) {
 		assert.equal(await page.locator('.wrtmesh-client-table [data-client]').count(), 2);
 		assert.equal(await page.locator('.wrtmesh-client-state[data-state="stale"] time').count(), 1);
 		await assertFlatClients(page);
-		assert.match(await page.locator('.wrtmesh-overview').textContent(), /172\.0.*960\.7/s);
+		const stationRow = page.locator('.wrtmesh-overview .wrtmesh-client-summary').first();
+		assert.match(await stationRow.locator('.wrtmesh-rate[data-direction="down"]').textContent(), /960\.7\sMbps/);
+		assert.match(await stationRow.locator('.wrtmesh-rate[data-direction="up"]').textContent(), /172\.0\sMbps/);
+		assert.match(await stationRow.locator('.wrtmesh-signal').textContent(), /-55\sdBm/);
+		assert.equal(await stationRow.locator('.wrtmesh-bars .is-on').count(), 4);
 		assert.equal(await page.locator('.wrtmesh-overview .wrtmesh-client-link-row').count(), 0,
 			'Overview clients remain compact');
 		await page.evaluate(() => pollOverview());
@@ -544,6 +564,7 @@ async function capturePresentation(browser) {
 		assert.equal(await page.evaluate(() => mock.calls), 2, 'Mesh view reuses cached data');
 		assert.equal(await page.locator('.wrtmesh-client-table [data-client]').count(), 4,
 			'Mesh keeps distinct node observations of the same MLD instead of merging them');
+		await page.locator('.wrtmesh-map').waitFor();
 		assert.equal(await page.getByRole('img', { name: 'Mesh topology' }).count(), 1);
 		assert.equal(await page.getByRole('heading', { name: 'Associated Stations' }).count(), 1);
 		assert.equal(await page.getByRole('heading', { name: 'Local wireless networks', exact: true }).count(), 1);

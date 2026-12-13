@@ -27,14 +27,11 @@ msgstr "留空 BSSID 仍可共享站点状态。漫游仅使用在此确认的 B
 msgid "AP MLD address"
 msgstr "AP MLD 地址"
 
-msgid "AP RX is from the client. AP TX is to the client. Rates are negotiated link rates."
-msgstr "AP 接收指客户端发往 AP，AP 发送指 AP 发往客户端。速率为链路协商速率。"
+msgid "Download (AP TX)"
+msgstr "下载（AP 发送）"
 
-msgid "AP RX rate"
-msgstr "AP 接收速率"
-
-msgid "AP TX rate"
-msgstr "AP 发送速率"
+msgid "Upload (AP RX)"
+msgstr "上传（AP 接收）"
 
 msgid "Add Mesh peer"
 msgstr "添加节点"
@@ -189,9 +186,6 @@ msgstr "MLD 地址"
 msgid "MLO, up to %d links"
 msgstr "MLO，最多 %d 条链路"
 
-msgid "Mbit/s"
-msgstr "Mbit/s"
-
 msgid "Mesh"
 msgstr "Mesh"
 
@@ -213,8 +207,8 @@ msgstr "Mesh 拓扑"
 msgid "Name"
 msgstr "名称"
 
-msgid "Negotiated rate (AP RX / TX)"
-msgstr "协商速率（AP 收／发）"
+msgid "Link rate"
+msgstr "协商速率"
 
 msgid "Neighbor report expiry (seconds)"
 msgstr "邻居报告过期时间（秒）"
