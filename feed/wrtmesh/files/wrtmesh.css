@@ -286,7 +286,8 @@
 
 .wrtmesh-client-table .th:nth-child(3) { width: 172px; }
 .wrtmesh-client-table .th:nth-child(4) { width: 120px; }
-.wrtmesh-client-table .th:nth-child(5) { width: 130px; }
+.wrtmesh-client-table .th:nth-child(5),
+.wrtmesh-client-table .th:nth-child(6) { width: 130px; }
 
 .wrtmesh-client-entry:hover .td {
 	background: var(--wm-subtle);
@@ -363,7 +364,7 @@
 
 /* Pair the host and SSID with their radio metrics, including at phone
  * widths. Keep column headings in the accessibility tree. */
-@container wrtmesh-clients (max-width: 700px) {
+@container wrtmesh-clients (max-width: 840px) {
 	.table.wrtmesh-client-table {
 		display: block;
 	}
@@ -397,6 +398,25 @@
 		border: 0;
 	}
 	.wrtmesh-client-host-cell { grid-area: host; }
+	.wrtmesh-client-summary:has(.wrtmesh-client-traffic-cell > .wrtmesh-rates) {
+		grid-template-areas: "host signal" "network rates" "mac rates" "traffic traffic";
+	}
+	.wrtmesh-client-list .table.wrtmesh-client-table .wrtmesh-client-entry .wrtmesh-client-summary > .wrtmesh-client-traffic-cell:has(> .wrtmesh-secondary) {
+		display: none;
+	}
+	.wrtmesh-client-traffic-cell { grid-area: traffic; }
+	.wrtmesh-client-entry .wrtmesh-client-traffic-cell > .wrtmesh-rates {
+		display: inline-flex;
+		flex-direction: row;
+		flex-wrap: wrap;
+		gap: 2px 10px;
+	}
+	.wrtmesh-client-entry .wrtmesh-client-traffic-cell::before {
+		content: attr(data-label);
+		font-size: 11px;
+		color: var(--wm-muted);
+		margin-inline-end: 8px;
+	}
 	.wrtmesh-client-network-cell { grid-area: network; }
 	.wrtmesh-client-mac-cell { grid-area: mac; }
 	.wrtmesh-client-signal-cell { grid-area: signal; }

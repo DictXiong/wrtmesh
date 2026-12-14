@@ -980,6 +980,29 @@ function valid_int(value, min, max) {
 	return type(value) == 'int' && value >= min && value <= max ? value : null;
 }
 
+// Byte/s over the actual interval between two local snapshots. Only export
+// these bounded averages, never the underlying counters or association ID.
+function traffic(raw) {
+	let down = valid_int(raw?.down, 0, 0xffffffff);
+	let up = valid_int(raw?.up, 0, 0xffffffff);
+	let seconds = valid_int(raw?.seconds, 1, ttl);
+	if (down != null && up != null && seconds != null)
+		return { down, up, seconds };
+	return null;
+}
+
+export function station_traffic(now, before, seconds) {
+	if (!before || now.iface != before.iface || now.ssid != before.ssid ||
+	    now.aid != before.aid || !valid_int(seconds, 1, ttl))
+		return null;
+	for (let key in ['tx', 'rx'])
+		if (type(now[key]) != 'int' || type(before[key]) != 'int' ||
+		    before[key] < 0 || now[key] < before[key])
+			return null;
+	return traffic({ down: int((now.tx - before.tx) / seconds),
+		up: int((now.rx - before.rx) / seconds), seconds });
+}
+
 export function link_id(value) {
 	return valid_int(value, 0, 15);
 }
@@ -1008,6 +1031,9 @@ export function station(raw) {
 		ipv4: station_ip(raw.ipv4, 4), ipv6: station_ip(raw.ipv6, 16),
 		signal: valid_int(raw.signal, -127, 0), rx: valid_int(raw.rx, 1, 0xffffffff),
 		tx: valid_int(raw.tx, 1, 0xffffffff) };
+	let average = traffic(raw.traffic);
+	if (average)
+		sta.traffic = average;
 	for (let key, value in {
 		name: label(raw.name, 64), bssid: mac(raw.bssid), freq: valid_int(raw.freq, 2000, 7125),
 		channel: valid_int(raw.channel, 1, 233), mld: mac(raw.mld) == addr ? addr : null,

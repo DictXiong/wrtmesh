@@ -402,6 +402,7 @@ async function assertFlatClients(page) {
 
 const presentationPeers = [peer('11', '书房 AP', 'fresh', [
 	station('31', { name: '示例笔记本', ipv4: '192.168.50.51', iface: 'ap-office',
+		traffic: { down: 125000000, up: 8125000, seconds: 30 },
 		freq: 5180, channel: 36, bssid: '02:00:00:00:04:31' }),
 	{ ...mobileClient, name: '示例手机' },
 	station('40', { iface: 'ap-iot', ssid: 'Example IoT', freq: 2437, channel: 6,
@@ -417,7 +418,11 @@ async function presentationAcceptance(browser) {
 	for (const width of [320, 390, 640, 768, 1024, 1300, 1600]) {
 		const { page, errors } = await harness(browser, { data: mesh(presentationPeers), width });
 		const overviewTable = page.locator('.wrtmesh-overview .wrtmesh-client-table');
-		assert.equal(await overviewTable.locator('thead th').count(), 5, 'compact Overview has five shared columns');
+		assert.equal(await overviewTable.locator('thead th').count(), 6, 'Overview includes measured traffic');
+		const traffic = overviewTable.locator('[data-client]').filter({ hasText: '示例笔记本' }).locator('.wrtmesh-client-traffic-cell');
+		assert.match(await traffic.locator('[data-direction="down"]').textContent(), /1\.00\sGbps/);
+		assert.match(await traffic.locator('[data-direction="up"]').textContent(), /65\.0\sMbps/);
+		assert.match(await traffic.locator('[data-direction="up"]').getAttribute('title'), /30/);
 		assert.equal(await overviewTable.locator('[data-client]').count(), 5, 'Overview keeps each reported remote client');
 		const weak = overviewTable.locator('[data-client]').filter({ hasText: 'fd42:' });
 		assert.equal(await weak.locator('.wrtmesh-bars .is-on').count(), 1);
@@ -435,7 +440,7 @@ async function presentationAcceptance(browser) {
 		await assertFits(page, 'Overview ' + width);
 		await page.evaluate(() => renderManagement());
 		const table = page.locator('.wrtmesh-client-table');
-		assert.equal(await table.locator('thead th').count(), 5, 'Mesh shares the compact five client columns');
+		assert.equal(await table.locator('thead th').count(), 6, 'Mesh includes the same traffic column');
 		assert.equal(await table.locator('[data-client]').count(), 6, 'Mesh retains local and all remote observations');
 		assert.equal(await table.locator('tbody[data-client] > tr').count(), 6, 'each client has one outer table row');
 		assert.equal(await table.locator('[rowspan], table, .wrtmesh-client-link-row, .wrtmesh-observation').count(), 0,

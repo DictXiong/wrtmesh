@@ -118,8 +118,9 @@ function station_hints(stations, neighbours4) {
 	}
 }
 
-function stations(neighbours4) {
-	let found = {}, truncated = false;
+function stations(neighbours4, now) {
+	let found = {}, truncated = false, counters = {};
+	let previous = mesh.read_json(mesh.state + '/traffic.json', 131072);
 	// A patterned ubus list returns method signatures instead of object names.
 	let objects = filter(bus?.list() ?? [], obj => substr(obj, 0, 8) == 'hostapd.');
 	for (let obj in slice(objects, 0, 64)) {
@@ -144,10 +145,22 @@ function stations(neighbours4) {
 				truncated = true;
 				continue;
 			}
+			// Reuse the get_clients reply, including the MLD total. Never add
+			// link aliases together or poll the driver per station.
+			sta.sample = { iface: sta.iface, ssid: sta.ssid, aid: c.aid,
+				tx: c.bytes?.tx, rx: c.bytes?.rx };
 			found[id] = mesh.merge_station(found[id], sta);
 		}
 	}
+	for (let id, sta in found) {
+		counters[id] = sta.sample;
+		delete sta.sample;
+		let average = mesh.station_traffic(counters[id], previous?.counters?.[id], now - previous?.seen);
+		if (average)
+			sta.traffic = average;
+	}
 	let clients = values(found);
+	write('traffic', { seen: now, counters });
 	if (length(clients))
 		station_hints(clients, neighbours4);
 	return { stations: clients, truncated };
@@ -227,7 +240,7 @@ let node = mesh.identity(bus);
 let now = mesh.uptime();
 let peers = slice(filter(mesh.peer_inventory(config, overrides).peers, p => p.bridge_mac != node.bridge_mac), 0, mesh.limit);
 let neighbours4 = neighbours(rtnl.const.AF_INET);
-let local = mesh.bounded_snapshot({ version: 1, ...node, ...stations(neighbours4), ...topology(lan, peers, neighbours4),
+let local = mesh.bounded_snapshot({ version: 1, ...node, ...stations(neighbours4, now), ...topology(lan, peers, neighbours4),
 	roaming: mesh.local_roaming(config, bus, node.bridge_mac, now),
 	revision: trim(fs.readfile('/proc/sys/kernel/random/uuid', 40) ?? '') });
 write('local', { seen: now, data: local });

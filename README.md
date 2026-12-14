@@ -82,6 +82,14 @@ rates in Mbps from the client's perspective. ↓ means client download (AP TX)
 and ↑ means client upload (AP RX). Actual throughput depends on traffic and
 radio conditions. Missing or invalid measurements appear as `—`.
 
+**Average traffic** uses the same arrows for measured traffic. Each AP compares
+the station byte counters in two consecutive snapshots, normally 30 seconds
+apart. Hover over a rate to see its sampling interval. The counters include
+local transfers and link overhead. MLO links share one station total, and
+devices behind a WDS peer share that peer's rate. A new association or a
+counter reset needs another sample. Older peers can omit these rates. The
+column stays hidden until at least one peer reports a valid measurement.
+
 The dashboard, Overview and Mesh views use the active theme's palette and
 adapt to the available width. On MaoFan, the dashboard fits the Mesh card to
 the same column as the wireless networks. On narrow screens the topology

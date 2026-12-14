@@ -23,9 +23,10 @@ jobs:
         run: python3 ci/build-package.py --work "$RUNNER_TEMP/wrtmesh-sdk" --output artifacts --jobs "$(nproc)"
       - name: Verify APK name transition
         run: |
+          package=$(jq -er '.package' artifacts/release.json)
           sudo python3 tests/test-apk-upgrade.py \
             --apk "$RUNNER_TEMP/wrtmesh-sdk/sdk/staging_dir/host/bin/apk" \
-            --package "artifacts/wrtmesh-$(cat VERSION)-r1.apk"
+            --package "artifacts/$package"
       - uses: actions/setup-node@v4
         with:
           node-version: '24'

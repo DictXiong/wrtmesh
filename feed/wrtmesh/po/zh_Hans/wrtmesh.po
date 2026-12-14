@@ -27,6 +27,12 @@ msgstr "留空 BSSID 仍可共享站点状态。漫游仅使用在此确认的 B
 msgid "AP MLD address"
 msgstr "AP MLD 地址"
 
+msgid "Average traffic"
+msgstr "平均速率"
+
+msgid "Average over %d s"
+msgstr "过去 %d 秒平均值"
+
 msgid "Download (AP TX)"
 msgstr "下载（AP 发送）"
 

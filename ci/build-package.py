@@ -35,6 +35,16 @@ def version():
     return value
 
 
+def verify_package(apk, package, release):
+    dumped = subprocess.check_output([str(apk), 'adbdump', str(package)], text=True)
+    if not re.search(r'^  arch: noarch$', dumped, re.M):
+        raise RuntimeError('SDK artifact must actually declare noarch')
+    match = re.search(r'^  version: (' + re.escape(release) + r'-r[0-9]+)$', dumped, re.M)
+    if not match or package.name != f'wrtmesh-{match[1]}.apk':
+        raise RuntimeError('SDK package version must match VERSION and the APK filename')
+    return match[1]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--work', required=True, type=Path)
@@ -88,9 +98,7 @@ def main():
         # our own freshly built artifact explicitly, then verify it when
         # indexing below. This flag never reaches installation on the target.
         run([apk, 'adbsign', '--allow-untrusted', '--sign', key, packages[0]])
-        dumped = subprocess.check_output([str(apk), 'adbdump', str(packages[0])], text=True)
-        if not re.search(r'\barch:\s*noarch\b', dumped):
-            raise RuntimeError('SDK artifact must actually declare noarch')
+        package_version = verify_package(apk, packages[0], release)
         output.mkdir(parents=True)
         package = output / packages[0].name
         shutil.copyfile(packages[0], package)
@@ -100,7 +108,6 @@ def main():
     finally:
         key.unlink(missing_ok=True)
     revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
-    package_version = release + '-r1'
     metadata = {
         'schema_version': 1, 'version': release, 'package_version': package_version,
         'source_revision': revision, 'openwrt_release': PIN['release'],

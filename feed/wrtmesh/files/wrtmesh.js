@@ -247,6 +247,14 @@ function rate(value) {
 	return Number.isFinite(value) && value > 0 ? (value / 100000).toFixed(1) + '\xa0Mbps' : '—';
 }
 
+function throughput(bytes) {
+	const bits = bytes * 8;
+	if (bits >= 1e9) return (bits / 1e9).toFixed(2) + '\xa0Gbps';
+	if (bits >= 1e6) return (bits / 1e6).toFixed(1) + '\xa0Mbps';
+	if (bits >= 1e3) return (bits / 1e3).toFixed(0) + '\xa0Kbps';
+	return bits + '\xa0bps';
+}
+
 function rateLine(direction, label, value) {
 	const arrow = svgElement('svg', { viewBox: '0 0 16 16', width: 13, height: 13, 'aria-hidden': 'true' });
 	arrow.appendChild(svgElement('path', { d: direction === 'down' ? 'M8 2v12M3 9l5 5 5-5' : 'M8 14V2M3 7l5-5 5 5' }));
@@ -371,6 +379,9 @@ return baseclass.extend({
 	// the Mesh page passes each local/peer record through without deduplication.
 	stationTable(stations, hints, options = {}) {
 		const headings = [_('Host'), _('Network'), _('MAC address'), _('Signal'), _('Link rate')];
+		const averages = stations.some(station => (station.associations?.[0] || station).traffic);
+		if (averages)
+			headings.push(_('Average traffic'));
 		const bodies = stations.map((station, index) => {
 			const observations = station.associations || [station];
 			const first = observations[0];
@@ -390,7 +401,8 @@ return baseclass.extend({
 					clientCell(headings[1], network, 'network'),
 					clientCell(headings[2], mac, 'mac'),
 					clientCell(headings[3], this.stationSignal(first.signal), 'signal'),
-					clientCell(headings[4], this.stationRates(first), 'rates')
+					clientCell(headings[4], this.stationRates(first), 'rates'),
+					averages ? clientCell(headings[5], this.stationTraffic(first.traffic), 'traffic') : null
 				]));
 		});
 		return E('div', { class: 'wrtmesh-client-list' }, E('table', { class: 'table wrtmesh-client-table',
@@ -440,6 +452,16 @@ return baseclass.extend({
 			E('span', { class: 'wrtmesh-bars', 'data-bars': bars, 'aria-hidden': 'true' },
 				[1, 2, 3, 4].map(i => E('i', { class: i <= bars ? 'is-on' : null }))),
 			E('span', {}, ['%d\xa0%s'.format(value, _('dBm'))])
+		]);
+	},
+
+	stationTraffic(traffic) {
+		if (!traffic)
+			return E('span', { class: 'wrtmesh-secondary' }, '—');
+		const interval = _('Average over %d s').format(traffic.seconds);
+		return E('span', { class: 'wrtmesh-rates' }, [
+			rateLine('down', _('Download (AP TX)') + ' · ' + interval, throughput(traffic.down)),
+			rateLine('up', _('Upload (AP RX)') + ' · ' + interval, throughput(traffic.up))
 		]);
 	},
 

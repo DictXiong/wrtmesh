@@ -154,6 +154,7 @@ export function request(cmd, flags, args) {{
                                          'bssid': '02:00:00:00:01:70', 'freq': 2412, 'channel': 1},
             'hostapd.ap-iot:get_clients': {'clients': {
                 station_mac: {'assoc': True, 'authorized': True, 'signal': -60,
+                              'bytes': {'rx': 937, 'tx': 1000}, 'aid': 1,
                               'rate': {'rx': 17200000, 'tx': 144120000}},
                 '02:00:00:00:00:71': {'assoc': False, 'authorized': False},
             }},
@@ -164,6 +165,7 @@ export function request(cmd, flags, args) {{
             },
             'hostapd.ap-mld0:get_clients': {'clients': {
                 mld_mac: {'assoc': True, 'authorized': True, 'signal': -53, 'assoc_link_id': 0,
+                          'bytes': {'rx': 1234, 'tx': 4294967295}, 'aid': 2,
                           'ap_mld_address': ap_mld, 'links': [link0, link2],
                           'rate': {'rx': 17200000, 'tx': 144120000}},
                 '02:00:00:00:00:77': {'assoc': True, 'authorized': True, 'signal': -67},
@@ -227,6 +229,7 @@ export function request(cmd, flags, args) {{
         remote = {'version': 1, 'revision': '11111111-1111-4111-8111-111111111111', 'sample_age': 8,
                   'bridge_mac': legacy_mac, 'name': 'Second AP', 'paths': {},
                   'stations': [{'mac': '02:00:00:00:00:72', 'ssid': 'Home', 'signal': -51,
+                                'traffic': {'down': 0, 'up': 1800, 'seconds': 30, 'bytes': 123},
                                 'ipv4': '192.168.1.42', 'ipv6': 'ff02::1', 'rx': 96070000}]}
         assert rpc('status')['peers'][0]['status'] == 'unknown'
         reply('192.168.1.21', 200, remote)
@@ -234,6 +237,7 @@ export function request(cmd, flags, args) {{
         data = rpc('status')
         local = {sta['mac']: sta for sta in data['local']['stations']}
         assert len(local) == 3
+        assert not any('traffic' in sta or 'sample' in sta or 'bytes' in sta for sta in local.values())
         station = local[station_mac]
         assert (station['ipv4'], station['ipv6']) == ('192.168.1.41', 'fd00::70')
         assert (station['rx'], station['tx']) == (17200000, 144120000)
@@ -253,6 +257,7 @@ export function request(cmd, flags, args) {{
         assert data['peers'][0]['online'] and data['peers'][0]['status'] == 'fresh' and station['signal'] == -51
         assert data['peers'][0]['age'] == 8 and data['local_updated_at'] - data['peers'][0]['updated_at'] == 8
         assert (station['ipv4'], station['ipv6'], station['rx']) == ('192.168.1.42', None, 96070000)
+        assert station['traffic'] == {'down': 0, 'up': 1800, 'seconds': 30}
         discovery = rpc('discover')
         assert discovery['pending']
         assert sorted(discovery['candidates'], key=lambda peer: peer['address']) == [
@@ -278,6 +283,10 @@ export function request(cmd, flags, args) {{
                    profiles={}) == {'saved': True}
         assert cgi('192.168.1.22')[0] == 200
         at(110)
+        counters = bus['hostapd.ap-mld0:get_clients']['clients'][mld_mac]['bytes']
+        counters.update(rx=2234, tx=4294967295 + 9876543210)
+        bus['hostapd.ap-iot:get_clients']['clients'][station_mac]['aid'] = 3
+        (stage / 'bus.json').write_text(json.dumps(bus))
         old_version = {key: value for key, value in remote.items() if key != 'sample_age'}
         reply('192.168.1.22', 200, {**old_version, 'bridge_mac': new_mac, 'stations': []})
         run([str(stage / 'mesh-sample.uc')])
@@ -285,12 +294,20 @@ export function request(cmd, flags, args) {{
         assert peers[legacy_mac]['age'] == 18
         assert peers[new_mac]['status'] == 'fresh' and peers[new_mac]['data']['stations'] == []
         assert peers[new_mac]['age'] == 0
+        exported = {sta['mac']: sta for sta in cgi('192.168.1.21')[1]['stations']}
+        assert exported[mld_mac]['traffic'] == {'down': 987654321, 'up': 100, 'seconds': 10}
+        assert 'traffic' not in exported[station_mac] and 'sample' not in exported[mld_mac]
+        assert 'bytes' not in exported[mld_mac] and 'aid' not in exported[mld_mac]
+        counters['tx'] = 1
+        (stage / 'bus.json').write_text(json.dumps(bus))
         at(189)
         assert cgi('192.168.1.21')[1]['sample_age'] == 79
         run([str(stage / 'mesh-sample.uc')])
         peers = {peer['bridge_mac']: peer for peer in rpc('status')['peers']}
         assert (peers[legacy_mac]['status'], peers[legacy_mac]['age'], peers[legacy_mac]['data']) == ('stale', 97, None)
         assert peers[new_mac]['status'] == 'fresh'
+        rates = {sta['mac']: sta.get('traffic') for sta in rpc('status')['local']['stations']}
+        assert rates[station_mac] == {'down': 0, 'up': 0, 'seconds': 79} and rates[mld_mac] is None
         for http, expected in ((403, 'forbidden'), (None, 'unreachable'), (404, 'unavailable'),
                                (503, 'stale'), (200, 'unavailable')):
             reply('192.168.1.21', http)
@@ -300,12 +317,13 @@ export function request(cmd, flags, args) {{
         new_revision = '11111111-1111-4111-8111-111111111112'
         peer_mld = {'mac': mld_mac, 'mld': mld_mac, 'ap_mld': ap_mld, 'ssid': 'Home'}
         reply('192.168.1.21', 200, {**remote, 'revision': new_revision, 'sample_age': 0, 'stations': [
-            {**peer_mld, 'links': [links[0]], 'signal': -53},
+            {**peer_mld, 'links': [links[0]], 'signal': -53, 'traffic': {'down': -1, 'up': 1, 'seconds': 1}},
             {**peer_mld, 'links': [links[2]], 'signal': -57},
         ]})
         run([str(stage / 'mesh-sample.uc')])
         peer = next(p for p in rpc('status')['peers'] if p['bridge_mac'] == legacy_mac)
         assert peer['status'] == 'fresh' and len(peer['data']['stations']) == 1
+        assert 'traffic' not in peer['data']['stations'][0]
         assert {link['id'] for link in peer['data']['stations'][0]['links']} == {0, 2}
         many = []
         for index in range(256):
