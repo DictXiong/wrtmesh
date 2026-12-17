@@ -59,8 +59,11 @@ const scripts = {
 	management: source('wrtmesh-view.js', 'view/network/wrtmesh.js')
 };
 const stylesheet = source('wrtmesh.css');
-// Use LuCI's resource URL builder verbatim; concatenation hides rejected parts.
+// Use LuCI's DOM and URL helpers. Handwritten stubs can hide invalid children and paths.
 const luciCore = fs.readFileSync(path.join(luci, 'modules/luci-base/htdocs/luci-static/resources/luci.js'), 'utf8');
+const domClass = luciCore.match(/\bconst DOM = Class\.singleton\(([\s\S]*?^\t\})\);/m);
+assert(domClass, 'provide the real LuCI DOM helpers');
+scripts.dom = domClass[1];
 const pathMethod = luciCore.match(/\bpath\(prefix\s*=\s*''\s*,\s*parts\)\s*\{[\s\S]*?\},/);
 const resourceMethod = luciCore.match(/\bresource\(\)\s*\{[\s\S]*?\}/);
 const urlMethod = luciCore.match(/\burl\(\)\s*\{[\s\S]*?\}/);
@@ -161,27 +164,8 @@ async function harness(browser, { installed = true, data, writable = false, read
 				return String(value);
 			});
 		};
-		window.E = (tag, attrs, children) => {
-			const node = Array.isArray(tag) ? document.createDocumentFragment() : document.createElement(tag);
-			if (Array.isArray(tag))
-				children = tag;
-			else if (attrs instanceof Node || typeof attrs === 'string' || Array.isArray(attrs))
-				[attrs, children] = [null, attrs];
-			for (const [key, value] of Object.entries(attrs || {})) {
-				if (typeof value === 'function')
-					node.addEventListener(key, value);
-				else if (value != null)
-					node.setAttribute(key, value);
-			}
-			const append = child => {
-				if (Array.isArray(child))
-					child.forEach(append);
-				else if (child != null)
-					node.append(child instanceof Node ? child : String(child));
-			};
-			append(children);
-			return node;
-		};
+		window.dom = new Function('return (' + scripts.dom + ');')();
+		window.E = dom.create.bind(dom);
 		window.cbi_update_table = (table, rows, placeholder) => {
 			for (const row of rows)
 				table.append(E('tr', { class: 'tr cbi-section-table-row' }, row.map(cell => E('td', { class: 'td' }, cell))));
@@ -189,7 +173,6 @@ async function harness(browser, { installed = true, data, writable = false, read
 				table.append(E('tr', { class: 'tr placeholder' }, E('td', { class: 'td' }, placeholder)));
 		};
 		window.baseclass = window.view = { extend: implementation => implementation };
-		window.dom = { content: (node, content) => node.replaceChildren(content) };
 		window.ui = { createHandlerFn: (ctx, fn, ...args) =>
 			(typeof fn === 'string' ? ctx[fn] : fn).bind(ctx, ...args),
 			showModal: (title, contents) => {
@@ -319,6 +302,10 @@ async function harness(browser, { installed = true, data, writable = false, read
 					link.addEventListener('load', resolve, { once: true });
 					link.addEventListener('error', resolve, { once: true });
 				})));
+			const mesh = document.querySelector('.wrtmesh-overview, .wrtmesh-page');
+			const missing = mesh?.textContent.match(/.{0,30}(?:null|undefined).{0,30}/);
+			if (missing)
+				throw new Error('Mesh rendered an absent value as text: ' + missing[0]);
 			await document.fonts.ready;
 			await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 		};

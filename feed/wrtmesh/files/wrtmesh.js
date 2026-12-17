@@ -281,7 +281,7 @@ function pathDetails(key, title, content) {
 			else
 				openPaths.delete(key);
 		}
-	}, [E('summary', {}, [title]), ...content]);
+	}, [E('summary', {}, [title]), ...content.filter(Boolean)]);
 }
 
 return baseclass.extend({
@@ -346,7 +346,7 @@ return baseclass.extend({
 				]))),
 				peerPaths.length ? pathDetails('peer', _('Paths reported between peers'), [E('ul', {}, peerPaths)]) : null
 			]) : null
-		]);
+		].filter(Boolean));
 	},
 
 	stations(data, includeLocal) {
@@ -411,7 +411,7 @@ return baseclass.extend({
 					clientCell(headings[3], this.stationSignal(first.signal), 'signal'),
 					clientCell(headings[4], this.stationRates(first), 'rates'),
 					averages ? clientCell(headings[5], this.stationTraffic(first.traffic), 'traffic') : null
-				]));
+				].filter(Boolean)));
 		});
 		return E('div', { class: 'wrtmesh-client-list' }, E('table', { class: 'table wrtmesh-client-table',
 			role: 'table', 'aria-label': options.label || _('Associated Stations') }, [
@@ -420,7 +420,7 @@ return baseclass.extend({
 			...bodies,
 			!bodies.length ? E('tbody', {}, E('tr', { class: 'tr' }, E('td', { class: 'td', colspan: headings.length },
 				options.empty || _('No associated stations reported.')))) : null
-		]));
+		].filter(Boolean)));
 	},
 
 	ssidRadios(snapshot, ssid, snapshotAge) {

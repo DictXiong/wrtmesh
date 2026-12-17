@@ -103,10 +103,10 @@ function renderGroup(group) {
 			status === 'fresh' && group.overlaps ? E('span', {}, [
 				_('%d overlapping client observations hidden').format(group.overlaps)
 			]) : null
-		]),
+		].filter(Boolean)),
 		peer.data?.truncated ? E('p', { class: 'cbi-section-descr' },
 			_('A node reached its station reporting limit.')) : null
-	]);
+	].filter(Boolean));
 }
 
 return baseclass.extend({
@@ -145,10 +145,10 @@ return baseclass.extend({
 			options.embedded ? null : E('h4', {}, _('Mesh topology')),
 			wrtmesh.topology(result.data),
 			E('h4', {}, [_('Peer wireless clients'),
-				clients.length ? E('span', { class: 'wrtmesh-total' }, [String(clients.length)]) : null]),
+				clients.length ? E('span', { class: 'wrtmesh-total' }, [String(clients.length)]) : null].filter(Boolean)),
 			groups.length ? E('div', { class: 'wrtmesh-client-statuses' }, groups.map(renderGroup)) :
 				E('p', { class: 'wrtmesh-client-state', 'data-state': 'no-peers' }, _('No peers configured.')),
 			clients.length ? wrtmesh.stationTable(clients, result.hints, { label: _('Peer wireless clients') }) : null
-		].flat());
+		].filter(Boolean));
 	}
 });

@@ -161,7 +161,7 @@ const cell = text => E('span', {}, [String(text ?? '—')]);
 
 function section(title, content) {
 	return E('section', { class: 'cbi-section wrtmesh-section' }, [
-		E('h3', {}, [title]), ...content
+		E('h3', {}, [title]), ...content.filter(Boolean)
 	]);
 }
 
@@ -418,9 +418,9 @@ return view.extend({
 				E('div', { class: 'wrtmesh-actions' }, [
 					worker && this.networkWritable ? E('button', { class: 'btn', click: () => this.networkEditor(worker.editor || worker) }, [_('Worker settings')]) : null,
 					canEnable ? E('button', { class: 'btn cbi-button-action', click: this.action(() => this.neighborReportEditor(ap)) }, [_('Enable neighbor reports')]) : null
-				]),
+				].filter(Boolean)),
 				this.optionalCapabilities(ap)
-			]);
+			].filter(Boolean));
 		});
 		return section(_('Local wireless networks'), [
 			E('p', { class: 'cbi-section-descr' }, _('The worker switch controls wrtmesh only. Neighbor reports are required for assistance; Beacon, BTM and FT are optional.')),
@@ -510,7 +510,7 @@ return view.extend({
 			const available = this.networks().some(network => network.ssid === ssid);
 			return { ssid, checkbox, node: E('label', { class: 'wrtmesh-ssid-choice' }, [
 				checkbox, E('span', {}, [ssid,
-					!available ? E('small', { class: 'wrtmesh-secondary' }, [_('This SSID is no longer configured locally.')]) : null])
+					!available ? E('small', { class: 'wrtmesh-secondary' }, [_('This SSID is no longer configured locally.')]) : null].filter(Boolean))
 			]) };
 		});
 		ui.showModal(_('Mesh peer'), [
@@ -628,7 +628,7 @@ return view.extend({
 				truncated ? E('p', { class: 'cbi-section-descr' }, _('A node reached its station reporting limit.')) : null,
 				wrtmesh.stationTable(wrtmesh.stations(data, true), this.hostHints, { interfaces: true })
 			])
-		]);
+		].filter(Boolean));
 	},
 
 	render([data, writable, configuration, networkWritable, readiness, wirelessWritable, transportWritable]) {
@@ -651,7 +651,7 @@ return view.extend({
 					E('button', { class: 'btn cbi-button-action', click: this.action(() => this.search()) }, _('Discover peers')),
 					E('button', { class: 'btn cbi-button-add', click: () => this.editor(null, false) }, _('Add Mesh peer'))
 				]) : null
-			]),
+			].filter(Boolean)),
 			E('p', { class: 'cbi-section-descr' }, _('Add the peer on both devices to exchange station and topology snapshots. Peer changes apply to this device.')),
 			this.content
 		]);
