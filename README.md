@@ -5,12 +5,18 @@ topology.
 
 ## Install or upgrade
 
+Stock OpenWrt 25.12.0 needs wrtmesh **6.5.4-r3 or later**. Its ucode
+interpreter cannot load the Mesh service in 6.5.4-r1 or r2.
+
 Use the signed noarch APK and matching public key from
-[Releases](https://github.com/DictXiong/wrtmesh/releases). On APK-based OpenWrt
-firmware, trust the verified release key in `/etc/apk/keys` and install with:
+[Releases](https://github.com/DictXiong/wrtmesh/releases) or build the
+package from this tree with the SDK. On APK-based OpenWrt, install the
+verified public key in `/etc/apk/keys` and use the downloaded filename.
 
 ```sh
-apk add ./wrtmesh-6.5.4-r1.apk
+apk add ./wrtmesh-6.5.4-r3.apk
+ubus -t 20 wait_for wrtmesh
+ubus call wrtmesh status
 ```
 
 Package upgrades preserve local configuration in `/etc/config/wrtmesh` and
@@ -28,9 +34,10 @@ remove that embedded integration.
 For firmware or SDK builds, add this repository as an OpenWrt feed, install
 the `wrtmesh` feed entry and select `CONFIG_PACKAGE_wrtmesh=y` (image) or `=m`
 (APK). The package depends on `luci-mod-status` for the Overview loader.
-The Mesh pages work with stock OpenWrt 25.12 LuCI. Vendor labels are optional.
-If LuCI has no vendor lookup, unnamed clients still show an IP address or `?`.
-Neither MaoFan nor a separate client naming package is required.
+The Mesh pages use LuCI's native host hints, including DHCP reservations.
+On stock LuCI, unnamed clients show an IP address or `?`. Firmware with
+vendor hints can also show the manufacturer. Neither MaoFan nor a separate
+client naming package is required.
 
 The roaming worker uses shell and jq. `hostapd-utils` supplies the standard
 `/usr/sbin/hostapd_cli`; no private binary or historical binary hash is carried
