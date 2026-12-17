@@ -108,7 +108,10 @@ def lifecycle_status():
   def sleeping_kids():
    ids=[int(x)for x in Path(f'/proc/{daemon.pid}/task/{daemon.pid}/children').read_text().split()]
    if len(ids)!=1:return None
-   kid=kidinfo(ids[0]);wchan=Path(f'/proc/{ids[0]}/wchan').read_text().strip()
+   # A short-lived helper can exit between reading children and its /proc files.
+   try:
+    kid=kidinfo(ids[0]);wchan=Path(f'/proc/{ids[0]}/wchan').read_text().strip()
+   except ProcessLookupError:return None
    return [kid]if 'sleep'in kid['cmdline']or'nanosleep'in wchan else None
   kids=until(sleeping_kids)
   logs=[m.uci_log,m.cli_log,m.curl_log,m.actions]
