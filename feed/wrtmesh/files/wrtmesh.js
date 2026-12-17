@@ -23,11 +23,19 @@ function stationHint(station, hints, lookup) {
 
 function stationIdentity(station, hints) {
 	const stations = Array.isArray(station) ? station : [station];
-	const find = (field, lookup) => stations.map(station => station[field] || stationHint(station, hints, lookup)).find(Boolean);
-	const name = find('name', 'getHostnameByMACAddr');
-	const ipv4 = find('ipv4', 'getIPAddrByMACAddr');
-	const ipv6 = find('ipv6', 'getIP6AddrByMACAddr');
-	return { name, ipv4, ipv6, label: name || ipv4 || ipv6 || '?' };
+	function find(lookup, field) {
+		for (const observation of stations) {
+			const value = (field && observation[field]) || stationHint(observation, hints, lookup);
+			if (value)
+				return value;
+		}
+		return null;
+	}
+	const name = find('getHostnameByMACAddr', 'name');
+	const vendor = name ? null : find('getVendorByMACAddr');
+	const ipv4 = find('getIPAddrByMACAddr', 'ipv4');
+	const ipv6 = find('getIP6AddrByMACAddr', 'ipv6');
+	return { name, vendor, ipv4, ipv6, label: name || vendor || ipv4 || ipv6 || '?' };
 }
 
 function distinct(items, value) {
@@ -368,7 +376,7 @@ return baseclass.extend({
 	stationHost(station, hints) {
 		const identity = stationIdentity(station, hints);
 		const addresses = [identity.ipv4, identity.ipv6].filter(address => address && address !== identity.label);
-		const visible = identity.name ? addresses.slice(0, 1) : [];
+		const visible = identity.name || identity.vendor ? addresses.slice(0, 1) : [];
 		return E('span', { class: 'wrtmesh-host', title: addresses.join(', ') || null }, [
 			E('span', {}, [identity.label]),
 			...visible.map(address => E('small', { class: 'wrtmesh-secondary' }, [address]))

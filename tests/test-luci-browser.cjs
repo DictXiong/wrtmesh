@@ -251,7 +251,8 @@ async function harness(browser, { installed = true, data, writable = false, read
 			throw new Error('Unexpected RPC ' + object + '.' + method);
 		} };
 		const hosts = {
-			getHostnameByMACAddr: mac => mac.toLowerCase().endsWith(':10') ? 'Example client' : null,
+			getHostnameByMACAddr: mac => mac.endsWith(':10') ? 'Example client' : mac.endsWith(':BB') ? '笔记本 <b>' : null,
+			getVendorByMACAddr: mac => mac.endsWith(':AA') || mac.endsWith(':AB') ? 'Vendor' : null,
 			getIPAddrByMACAddr: mac => mac.toLowerCase().endsWith(':33') ? '192.168.50.153' : null,
 			getIP6AddrByMACAddr: mac => mac.toLowerCase().endsWith(':34') ? 'fd00::34' : null
 		};
@@ -713,6 +714,8 @@ async function capturePresentation(browser) {
 				station('31', { name: 'Named client', ipv4: '192.168.50.152' }),
 				station('32', { ipv4: '192.168.50.151' }),
 				station('34', {}), station('40', {}),
+				station('aa', { links: [{ id: 0, mac: '02:00:00:00:02:bb' }] }),
+				station('ab', { ipv4: '192.0.2.44' }),
 				station('35', { mld: '02:00:00:00:02:35', links: [{ id: 0, mac: '02:00:00:00:02:33', bssid: '02:00:00:00:04:33' }] })
 			]);
 			const { page, errors } = await harness(browser, { data: mesh([value]), mobile: true });
@@ -720,6 +723,8 @@ async function capturePresentation(browser) {
 			assert(labels.some(label => label.startsWith('Named client')), 'reported client hostname takes priority over its IP');
 			assert(labels.includes('192.168.50.151'), 'known client IPv4 is shown when hostname is absent');
 			assert(labels.includes('192.168.50.153'), 'MLD link aliases can resolve host hint IPv4');
+			assert(labels.includes('笔记本 <b>'), 'a link hostname takes precedence over the vendor and stays literal');
+			assert(labels.includes('Vendor192.0.2.44'), 'a vendor hint keeps the address visible');
 			assert(labels.includes('fd00::34'), 'IPv6 is used when no name or IPv4 is known');
 			assert(labels.includes('?'), 'truly unknown client stays compact');
 			assert(!labels.some(label => label.includes('Office AP name') || label.includes('02:00:00')), 'AP name and MAC never replace client identity');
@@ -728,7 +733,7 @@ async function capturePresentation(browser) {
 			await assertFlatClients(page);
 			await page.evaluate(() => renderManagement());
 			const meshLabels = await page.locator('.wrtmesh-host').allTextContents();
-			for (const label of ['Named client', '192.168.50.151', '192.168.50.153', 'fd00::34', '?'])
+			for (const label of ['Named client', '笔记本 <b>', 'Vendor192.0.2.44', '192.168.50.151', '192.168.50.153', 'fd00::34', '?'])
 				assert(meshLabels.some(value => value.startsWith(label)), 'Mesh Host shares client fallback: ' + label);
 			await assertFlatClients(page);
 			assert.deepEqual(errors, []);

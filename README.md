@@ -67,9 +67,10 @@ available evidence is incomplete. PPP dial-up next hops are omitted.
 
 The **Mesh** section in Overview shows the topology and a compact remote
 client table ordered by access node. Host/IP, SSID/node, client MAC, signal and
-link rates are visible without opening client details. The host label prefers its
-name, then IPv4, then IPv6, and shows `?` only when all are unknown; the MAC
-remains visible for identification. Node snapshot freshness and failure notices
+link rates are visible without opening client details. The host column uses the station
+name or a LuCI hostname found through the MLD, station or link MACs. It falls
+back to a vendor hint when available, then IPv4, IPv6 or `?`. The MAC stays
+visible. Node snapshot freshness and failure notices
 are separate from the table. During roaming, overlapping fresh records are
 shown once using the freshest observation when a reliable identity matches.
 Links from different APs are never combined. The native wireless table continues
