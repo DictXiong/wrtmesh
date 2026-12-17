@@ -160,4 +160,4 @@ export function collect(config, bus, sample, now, ownership) {
 		return { version: 1, error: 'configuration_unavailable', aps: [] };
 	}
 	return { version: 1, aps };
-}
+};

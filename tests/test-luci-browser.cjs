@@ -736,6 +736,13 @@ async function capturePresentation(browser) {
 			for (const label of ['Named client', '笔记本 <b>', 'Vendor192.0.2.44', '192.168.50.151', '192.168.50.153', 'fd00::34', '?'])
 				assert(meshLabels.some(value => value.startsWith(label)), 'Mesh Host shares client fallback: ' + label);
 			await assertFlatClients(page);
+			await page.evaluate(async () => {
+				delete (await network.getHostHints()).getVendorByMACAddr;
+				await renderManagement();
+			});
+			const stockLabels = await page.locator('.wrtmesh-host').allTextContents();
+			assert(stockLabels.includes('192.0.2.44'), 'stock LuCI without vendor lookup still shows the IP');
+			assert(stockLabels.includes('笔记本 <b>'), 'stock LuCI still resolves link hostnames');
 			assert.deepEqual(errors, []);
 			await page.close();
 		}

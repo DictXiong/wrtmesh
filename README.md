@@ -28,6 +28,9 @@ remove that embedded integration.
 For firmware or SDK builds, add this repository as an OpenWrt feed, install
 the `wrtmesh` feed entry and select `CONFIG_PACKAGE_wrtmesh=y` (image) or `=m`
 (APK). The package depends on `luci-mod-status` for the Overview loader.
+The Mesh pages work with stock OpenWrt 25.12 LuCI. Vendor labels are optional.
+If LuCI has no vendor lookup, unnamed clients still show an IP address or `?`.
+Neither MaoFan nor a separate client naming package is required.
 
 The roaming worker uses shell and jq. `hostapd-utils` supplies the standard
 `/usr/sbin/hostapd_cli`; no private binary or historical binary hash is carried

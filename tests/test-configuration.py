@@ -90,8 +90,8 @@ export function connect() {{
 			return db[object + ':' + method] ?? {{}};
 		}}
 	}};
-}}
-export function error() {{ return null; }}
+}};
+export function error() {{ return null; }};
 """)
         bus = {
             'network.device:status': {'macaddr': '02:00:00:00:00:01'},

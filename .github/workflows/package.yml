@@ -14,7 +14,18 @@ jobs:
       - name: Install SDK prerequisites
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential gawk gettext git jq libncurses-dev libssl-dev python3-setuptools rsync unzip zstd file curl
+          sudo apt-get install -y build-essential gawk gettext git jq libncurses-dev libssl-dev python3-setuptools rsync unzip zstd file curl qemu-user
+      - name: Run Mesh fixtures with the stock OpenWrt interpreter
+        run: |
+          pin=ci/openwrt-sdk.json
+          release=$(jq -er .release "$pin")
+          root="$RUNNER_TEMP/openwrt-root"
+          url="https://downloads.openwrt.org/releases/$release/targets/x86/64/openwrt-$release-x86-64-rootfs.tar.gz"
+          curl -fsSL --retry 3 "$url" -o "$root.tar.gz"
+          echo "$(jq -er .rootfs_sha256 "$pin")  $root.tar.gz" | sha256sum -c -
+          mkdir "$root"
+          tar -xzf "$root.tar.gz" -C "$root" ./lib ./usr/lib ./usr/bin/ucode
+          python3 tests/test-mesh.py --rootfs "$root" --qemu qemu-x86_64
       - name: Test roaming and package hooks
         run: |
           sudo python3 tests/check-wrtmesh-package.py

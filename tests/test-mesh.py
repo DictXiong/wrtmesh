@@ -132,15 +132,15 @@ export function connect() {{
 			return db[object + ':' + method];
 		}}
 	}};
-}}
-export function error() {{ return null; }}
+}};
+export function error() {{ return null; }};
 """)
         (stage / 'fixture-rtnl.uc').write_text(f"""
 import {{ readfile }} from 'fs';
 export const constants = {{ RTM_GETNEIGH: 30, NLM_F_DUMP: 768, AF_INET: 2, AF_INET6: 10, AF_BRIDGE: 7 }};
 export function request(cmd, flags, args) {{
 	return json(readfile('{stage}/netlink.json'))[sprintf('%d', args.family)];
-}}
+}};
 """)
         interface = {'up': True, 'proto': 'dhcp', 'l3_device': 'br-lan.1',
                      'ipv4-address': [{'address': '192.168.1.20', 'mask': 24}],
@@ -408,12 +408,12 @@ print(result.status);
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--c7-rootfs', required=True, type=Path)
+    parser.add_argument('--rootfs', '--c7-rootfs', required=True, type=Path)
     parser.add_argument('--qemu', default=shutil.which('qemu-aarch64'))
     args = parser.parse_args()
     if not args.qemu:
         parser.error('qemu-aarch64 is required')
-    test(args.c7_rootfs.resolve(), args.qemu)
+    test(args.rootfs.resolve(), args.qemu)
     print('Mesh runtime, topology, discovery, peer lifecycle and read-only CGI fixtures passed.')
 
 

@@ -13,7 +13,7 @@ export const service = '_wrtmesh._tcp';
 
 export function clean_string(value) {
 	return type(value) == 'string' && index(value, '\x00') < 0;
-}
+};
 
 export function mac(s) {
 	if (!clean_string(s) || length(s) != 17)
@@ -21,7 +21,7 @@ export function mac(s) {
 	s = lc(s);
 	return match(s, /^[0-9a-f][02468ace](:[0-9a-f]{2}){5}$/) &&
 		s != '00:00:00:00:00:00' ? s : null;
-}
+};
 
 export function ipv4(s) {
 	if (!clean_string(s) || !match(s, /^(0|[1-9][0-9]{0,2})(\.(0|[1-9][0-9]{0,2})){3}$/))
@@ -30,14 +30,14 @@ export function ipv4(s) {
 	if (filter(parts, n => n > 255)[0] != null)
 		return null;
 	return parts;
-}
+};
 
 export function private_ip(s) {
 	let a = ipv4(s);
 	return a && a[3] > 0 && a[3] < 255 &&
 		(a[0] == 10 || (a[0] == 172 && a[1] >= 16 && a[1] <= 31) ||
 		 (a[0] == 192 && a[1] == 168));
-}
+};
 
 export function on_lan(lan, address) {
 	if (!lan || address == lan.address || !private_ip(address))
@@ -48,23 +48,23 @@ export function on_lan(lan, address) {
 	let size = 1 << (32 - bits);
 	let host = target % size;
 	return int(source / size) == int(target / size) && host > 0 && host < size - 1;
-}
+};
 
 export function dev(s) {
 	return clean_string(s) && match(s, /^[a-zA-Z0-9_.-]{1,15}$/) ? s : null;
-}
+};
 
 export function profile(s) {
 	return clean_string(s) && match(s, /^[a-zA-Z][a-zA-Z0-9_]{0,47}$/) ? s : null;
-}
+};
 
 export function label(s, max) {
 	return clean_string(s) && length(s) <= max && !match(s, /[[:cntrl:]]/) ? s : null;
-}
+};
 
 export function array(value) {
 	return type(value) == 'array' ? value : [];
-}
+};
 
 export function pins(raw) {
 	let entries = type(raw) == 'string' ? filter(split(trim(raw), /[[:space:],]+/), length) : array(raw);
@@ -78,13 +78,13 @@ export function pins(raw) {
 		push(list, addr);
 	}
 	return list;
-}
+};
 
 // These values are exact SSID bytes represented by ucode strings. Never trim,
 // case-fold or derive cross-node identity from a local UCI section name.
 export function ssid(value) {
 	return label(value, 32) && length(value) > 0 ? value : null;
-}
+};
 
 export function ssid_list(raw) {
 	if (type(raw) != 'array' || length(raw) > 17)
@@ -96,7 +96,7 @@ export function ssid_list(raw) {
 		push(result, item);
 	}
 	return result;
-}
+};
 
 function option_number(value) {
 	return clean_string(value) && match(value, /^(0|[1-9][0-9]{0,9})$/) ? int(value) : null;
@@ -114,7 +114,7 @@ export function security(raw) {
 	if (index(['none', 'ccmp', 'tkip', 'ccmp+tkip', 'ccmp256', 'gcmp', 'gcmp256'], cipher) < 0)
 		return null;
 	return { auth: raw.auth, cipher, pmf: raw.pmf, ft: raw.ft, domain: raw.ft ? raw.domain : null };
-}
+};
 
 export function wireless_security(section) {
 	let pieces = type(section.encryption) == 'string' ? split(section.encryption, '+') : ['none'];
@@ -132,13 +132,13 @@ export function wireless_security(section) {
 	let ft = section.ieee80211r == '1';
 	let domain = type(section.mobility_domain) == 'string' ? lc(section.mobility_domain) : null;
 	return security({ auth, cipher, pmf, ft, domain });
-}
+};
 
 export function same_security(left, right) {
 	left = security(left); right = security(right);
 	return left && right && left.auth == right.auth && left.cipher == right.cipher && left.pmf == right.pmf &&
 		left.ft == right.ft && (!left.ft || !left.domain || !right.domain || left.domain == right.domain);
-}
+};
 
 function uuid(value) {
 	return clean_string(value) && match(value, /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
@@ -161,7 +161,7 @@ export function neighbor_report(raw, network) {
 			return null;
 	}
 	return { bssid, ssid: network, nr };
-}
+};
 
 export function report_envelope(raw, addr, network) {
 	if (raw?.version != 1 || raw.bridge_mac != addr || raw.ssid != network ||
@@ -177,7 +177,7 @@ export function report_envelope(raw, addr, network) {
 		push(reports, row);
 	}
 	return { version: 1, bridge_mac: addr, ssid: network, revision: raw.revision, reports };
-}
+};
 
 export function peer_binding(rows, lan, peer) {
 	if (!on_lan(lan, peer.address))
@@ -194,18 +194,18 @@ export function peer_binding(rows, lan, peer) {
 	let found = keys(addresses);
 	return length(found) == 0 ? 'unknown' :
 		length(found) == 1 && found[0] == peer.bridge_mac ? 'verified' : 'mismatch';
-}
+};
 
 export function profile_state(id) {
 	if (!profile(id))
 		return null;
 	return '/tmp/wrtmesh-private' + (id == 'main' ? '' :
 		index(['guest', 'iot', 'battalion'], id) >= 0 ? '/' + id : '/profile-' + id);
-}
+};
 
 export function uptime() {
 	return int(fs.readfile('/proc/uptime', 32));
-}
+};
 
 export function read_json(path, max) {
 	let data = fs.readfile(path, max + 1);
@@ -216,11 +216,11 @@ export function read_json(path, max) {
 	} catch (e) {
 		return null;
 	}
-}
+};
 
 export function call(bus, object, method, args) {
 	return bus?.call(object, method, args ?? {}) ?? {};
-}
+};
 
 export function lan_status(bus) {
 	let info = call(bus, 'network.interface.lan', 'status');
@@ -230,17 +230,17 @@ export function lan_status(bus) {
 	    type(address.mask) != 'int' || address.mask < 1 || address.mask > 30)
 		return null;
 	return { address: address.address, mask: address.mask, device, info };
-}
+};
 
 export function identity(bus) {
 	let addr = mac(call(bus, 'network.device', 'status', { name: 'br-lan' }).macaddr);
 	let hostname = trim(fs.readfile('/proc/sys/kernel/hostname', 64) ?? '');
 	return { bridge_mac: addr, name: label(hostname, 64) || 'OpenWrt' };
-}
+};
 
 export function peer_key(addr) {
 	return 'p_' + replace(addr, /:/g, '');
-}
+};
 
 export function profiles(cursor, include_disabled) {
 	let result = {};
@@ -249,22 +249,22 @@ export function profiles(cursor, include_disabled) {
 			result[s['.name']] = true;
 	});
 	return result;
-}
+};
 
 export function section_id(value) {
 	return clean_string(value) && match(value, /^[A-Za-z0-9_]{1,64}$/) ? value : null;
-}
+};
 
 export function profile_metadata(iface, mlo, max_links) {
 	return clean_string(iface) && match(iface, /^[A-Za-z][A-Za-z0-9_.-]{0,14}$/) &&
 		type(mlo) == 'bool' && type(max_links) == 'int' && max_links >= 1 && max_links <= 3 &&
 		(mlo || max_links == 1) ? { iface, mlo, max_links } : null;
-}
+};
 
 export function profile_timers(interval, ttl) {
 	return type(interval) == 'int' && interval >= 30 && interval <= 300 &&
 		type(ttl) == 'int' && ttl >= 180 && ttl <= 1800 && ttl >= interval * 3;
-}
+};
 
 
 function network_membership(raw) {
@@ -337,7 +337,7 @@ export function local_ssids(cursor, bus) {
 			service_network: network_membership(s.network) });
 	});
 	return result;
-}
+};
 
 export function local_profiles(cursor, ssids) {
 	let result = [];
@@ -388,7 +388,7 @@ export function local_profiles(cursor, ssids) {
 			}
 		}
 	return result;
-}
+};
 
 // Several non-MLO BSSes may represent one ESS on different radios. Only a
 // matching local service network and security summary allow that grouping.
@@ -430,7 +430,7 @@ export function local_networks(cursor, bus) {
 			interval: configured?.interval ?? 30, ttl: configured?.ttl ?? 180 });
 	}
 	return result;
-}
+};
 
 export function configured_networks(cursor) {
 	let networks = {}, by_section = {}, active_names = {};
@@ -458,7 +458,7 @@ export function configured_networks(cursor) {
 				iface: s.iface, interval: option_number(s.interval) ?? 30, ttl: option_number(s.ttl) ?? 180 });
 	});
 	return values(networks);
-}
+};
 
 export function worker_status(id, now) {
 	let directory = profile_state(id);
@@ -470,7 +470,7 @@ export function worker_status(id, now) {
 	    index(['ok', 'degraded'], value.state) < 0)
 		return null;
 	return value;
-}
+};
 
 export function local_roaming(cursor, bus, addr, now) {
 	let result = [];
@@ -501,7 +501,7 @@ export function local_roaming(cursor, bus, addr, now) {
 			push(result, { ssid: network.ssid, security: network.security, parts });
 	}
 	return result;
-}
+};
 
 export function roaming_network(raw, addr) {
 	let network = ssid(raw?.ssid), mode = security(raw?.security);
@@ -524,7 +524,7 @@ export function roaming_network(raw, addr) {
 		push(parts, { source: item.source, envelope, digest: item.digest, age: item.age, ttl: item.ttl ?? ttl });
 	}
 	return length(bssids) <= 3 ? { ssid: network, security: mode, parts } : null;
-}
+};
 
 export function reconcile() {
 	try {
@@ -532,7 +532,7 @@ export function reconcile() {
 	} catch (e) {
 		return false;
 	}
-}
+};
 
 export function overrides(cursor) {
 	let result = {};
@@ -552,7 +552,7 @@ export function overrides(cursor) {
 		result[addr] = p;
 	});
 	return result;
-}
+};
 
 // Declarative peers and LuCI overrides share one effective policy. Explicit
 // local overrides (including tombstones) win by bridge identity. Invalid or
@@ -629,7 +629,7 @@ export function peer_inventory(cursor, overlay) {
 	let peers = filter(values(effective), p => !p.disabled && private_ip(p.address) &&
 		!duplicate_address[p.bridge_mac] && (!conflicts[p.bridge_mac] || overlay[p.bridge_mac]));
 	return { legacy, peers, managed };
-}
+};
 
 export function selected_ssids(peer, networks) {
 	if (peer.automatic)
@@ -639,7 +639,7 @@ export function selected_ssids(peer, networks) {
 		if (length(filter(item.profiles, p => length(peer.profiles[p.id] ?? []))))
 			push(result, item.ssid);
 	return result;
-}
+};
 
 export function advertised_profiles(cursor, addr, any_local_identity) {
 	let result = {};
@@ -653,13 +653,13 @@ export function advertised_profiles(cursor, addr, any_local_identity) {
 			result[id] = list;
 	}
 	return result;
-}
+};
 
 
 // No ubus/hostapd sampling on the worker cache-reader path.
 export function local_profile_bssids_from_public(cursor) {
 	return advertised_profiles(cursor, null, true);
-}
+};
 
 
 export function roaming_overlay(cursor, id, now, existing_cache, known_own) {
@@ -742,7 +742,7 @@ export function roaming_overlay(cursor, id, now, existing_cache, known_own) {
 		if (p.auto && p.reason != 'ready')
 			p.parts = [];
 	return result;
-}
+};
 
 
 // Retain a bounded history across temporary omission as well as HTTP failure.
@@ -841,7 +841,7 @@ export function roaming_status(cursor, peers, cache, now, wall) {
 		}
 	}
 	return peers;
-}
+};
 
 export function report_anchors(previous, snapshot, now) {
 	let anchors = {}, count = 0, valid = true;
@@ -871,7 +871,7 @@ export function report_anchors(previous, snapshot, now) {
 		anchors[old.name][old.source] = old.value;
 	}
 	return { anchors, valid };
-}
+};
 
 export function roaming_conflict(previous, candidate) {
 	for (let network in candidate?.roaming ?? []) {
@@ -884,7 +884,7 @@ export function roaming_conflict(previous, candidate) {
 		}
 	}
 	return false;
-}
+};
 
 
 export function local_profile_bssids(cursor, bus) {
@@ -899,7 +899,7 @@ export function local_profile_bssids(cursor, bus) {
 				push(result[p.id], address);
 	}
 	return result;
-}
+};
 
 function monotonic_ms() {
 	let value = clock(true) ?? clock();
@@ -908,7 +908,7 @@ function monotonic_ms() {
 
 export function force_https(config) {
 	return config.get('wrtmesh', 'global') == 'global' && config.get('wrtmesh', 'global', 'force_https') == '1';
-}
+};
 
 export function fetch_response(lan, address, identity_only, https_only) {
 	if (!on_lan(lan, address))
@@ -954,11 +954,11 @@ export function fetch_response(lan, address, identity_only, https_only) {
 	fs.unlink(headers);
 	fs.rmdir(directory);
 	return result;
-}
+};
 
 export function fetch(lan, address, identity_only, https_only) {
 	return fetch_response(lan, address, identity_only, https_only).data;
-}
+};
 
 export function path(raw) {
 	return {
@@ -966,7 +966,7 @@ export function path(raw) {
 		port: dev(raw?.port),
 		medium: index(['ethernet', 'wireless'], raw?.medium) >= 0 ? raw.medium : null
 	};
-}
+};
 
 export function station_ip(value, size) {
 	let bytes = iptoarr(value);
@@ -974,7 +974,7 @@ export function station_ip(value, size) {
 	    (size == 4 ? bytes[0] >= 224 : bytes[0] == 255))
 		return null;
 	return arrtoip(bytes);
-}
+};
 
 function valid_int(value, min, max) {
 	return type(value) == 'int' && value >= min && value <= max ? value : null;
@@ -1001,11 +1001,11 @@ export function station_traffic(now, before, seconds) {
 			return null;
 	return traffic({ down: int((now.tx - before.tx) / seconds),
 		up: int((now.rx - before.rx) / seconds), seconds });
-}
+};
 
 export function link_id(value) {
 	return valid_int(value, 0, 15);
-}
+};
 
 export function station_link(raw) {
 	let id = link_id(raw?.id), addr = mac(raw?.mac), bssid = mac(raw?.bssid);
@@ -1020,7 +1020,7 @@ export function station_link(raw) {
 		if (value != null)
 			link[key] = value;
 	return link;
-}
+};
 
 export function station(raw) {
 	let addr = mac(raw?.mac);
@@ -1055,11 +1055,11 @@ export function station(raw) {
 			sta.assoc_link_id = assoc;
 	}
 	return sta;
-}
+};
 
 export function station_key(sta) {
 	return sta.mld ? sta.mld + '/' + (sta.ap_mld ?? sta.iface ?? '') + '/' + (sta.ssid ?? '') : sta.mac;
-}
+};
 
 export function merge_station(existing, candidate) {
 	if (!existing)
@@ -1078,7 +1078,7 @@ export function merge_station(existing, candidate) {
 			{ ...previous, ...link } : link;
 	}
 	return { ...best, links: values(links) };
-}
+};
 
 // Keep the v1 HTTP body, local wrapper and 15-peer cache below their existing
 // limits even when every client includes a hostname and several links.
@@ -1092,7 +1092,7 @@ export function bounded_snapshot(snapshot) {
 		push(kept, sta);
 	}
 	return { ...snapshot, stations: kept, truncated: snapshot.truncated || length(kept) < length(snapshot.stations) };
-}
+};
 
 export function snapshot(raw, addr) {
 	if (raw?.version != 1 || raw.bridge_mac != addr ||
@@ -1144,17 +1144,17 @@ export function snapshot(raw, addr) {
 		sample_age: valid_int(raw.sample_age, 0, ttl - 1),
 		paths, gateway: ipv4(gateway?.address) ?
 			{ address: gateway.address, mac: mac(gateway.mac), ...path(gateway) } : null });
-}
+};
 
 export function age(sample, now) {
 	return type(sample?.seen) == 'int' && now >= sample.seen ? now - sample.seen : null;
-}
+};
 
 export function current(sample, now) {
 	let elapsed = age(sample, now);
 	return elapsed != null && elapsed < ttl;
-}
+};
 
 export function cursor() {
 	return uci.cursor();
-}
+};

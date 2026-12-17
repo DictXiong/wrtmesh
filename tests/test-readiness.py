@@ -30,7 +30,7 @@ export function cursor() {
   for (let section in fixture.sections ?? []) callback(section);
   return length(fixture.sections ?? []) > 0;
  } };
-}
+};
 export function connect() {
  return {
   call: (object, method, args) => {
@@ -49,7 +49,7 @@ export function connect() {
    return response;
   }
  };
-}
+};
 """)
         runner = stage / 'run.uc'
         runner.write_text("import * as r from '" + str(module) + "';\n"
@@ -165,9 +165,9 @@ export function connect() {
         # Exercise only the actual new RPC handler, using fake UCI and ubus modules.
         fake_mesh = stage / 'mesh.uc'
         fake_mesh.write_text("import * as t from '" + str(mock) + "';\n"
-                             "export function cursor() { return t.cursor(); }\n"
-                             "export function uptime() { return 100; }\n"
-                             "export function read_json() { return t.fixture.sample; }\n"
+                             "export function cursor() { return t.cursor(); };\n"
+                             "export function uptime() { return 100; };\n"
+                             "export function read_json() { return t.fixture.sample; };\n"
                              "export const state = '/unused-inert-state';\n"
                              "export const response_limit = 65536;\n")
         wireless_file = stage / 'wireless'
