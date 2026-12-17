@@ -5,8 +5,8 @@ topology.
 
 ## Install or upgrade
 
-Stock OpenWrt 25.12.0 needs wrtmesh **6.5.4-r3 or later**. Its ucode
-interpreter cannot load the Mesh service in 6.5.4-r1 or r2.
+On stock OpenWrt 25.12.0, upgrade to **v6.5.5 or later**. Its ucode
+interpreter cannot load the Mesh service in the v6.5.4 release.
 
 Use the signed noarch APK and matching public key from
 [Releases](https://github.com/DictXiong/wrtmesh/releases) or build the
@@ -14,7 +14,7 @@ package from this tree with the SDK. On APK-based OpenWrt, install the
 verified public key in `/etc/apk/keys` and use the downloaded filename.
 
 ```sh
-apk add ./wrtmesh-6.5.4-r4.apk
+apk add ./wrtmesh-6.5.5-r1.apk
 ubus -t 20 wait_for wrtmesh
 ubus call wrtmesh status
 ```
