@@ -14,7 +14,7 @@ package from this tree with the SDK. On APK-based OpenWrt, install the
 verified public key in `/etc/apk/keys` and use the downloaded filename.
 
 ```sh
-apk add ./wrtmesh-6.5.5-r1.apk
+apk add ./wrtmesh-6.5.6-r1.apk
 ubus -t 20 wait_for wrtmesh
 ubus call wrtmesh status
 ```
