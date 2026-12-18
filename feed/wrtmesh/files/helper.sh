@@ -29,6 +29,7 @@ status_write_failed=0
 cycle_state=starting; cycle_reason=starting; fetch_reason=not_attempted
 config_ready=0; publish_ready=0; force_apply=1; full_due=0; peer_due=0
 cached_source_ip=""; publish_suffix=""; status_check=""
+own_report=null; own_digest=""
 roam_fleet=0
 mesh_managed=0
 mesh_auto=0
@@ -322,15 +323,14 @@ publish() {
  case "$revision" in *[!0-9a-f-]*) return 1;; esac
  case "$revision" in ????????-????-????-????-????????????) :;; *) return 1;; esac
  if [ "$publish_ready" != 1 ]; then
-  "$JQ" -jr 'sort_by(.bssid)|map(.bssid+":"+.nr)|join("\n")' "$STATE/links.json" |
-   sha256sum | cut -d ' ' -f1 > "$STATE/own.digest" || return 1
-  "$JQ" -cnr --arg ssid "$roam_ssid" --arg mac "$roam_self_mac" --slurpfile own "$STATE/links.json" \
-   '{version:1,bridge_mac:$mac,ssid:$ssid,reports:($own[0]|map({bssid,ssid,nr}))}|tojson|.[1:]' \
-   > "$STATE/publish.suffix" || return 1
-  IFS= read -r publish_suffix < "$STATE/publish.suffix" || return 1
+  own_digest=$("$JQ" -jr 'sort_by(.bssid)|map(.bssid+":"+.nr)|join("\n")' "$STATE/links.json" |
+   sha256sum | cut -d ' ' -f1) || return 1
+  publish_suffix=$("$JQ" -cnr --arg ssid "$roam_ssid" --arg mac "$roam_self_mac" --slurpfile own "$STATE/links.json" \
+   '{version:1,bridge_mac:$mac,ssid:$ssid,reports:($own[0]|map({bssid,ssid,nr}))}|tojson|.[1:]') || return 1
  fi
  # Fixed format; all dynamic local fields were JSON-encoded after strict collection.
- printf '{"revision":"%s",%s\n' "$revision" "$publish_suffix" > "$STATE/own.next" || return 1
+ own_report="{\"revision\":\"$revision\",$publish_suffix"
+ printf '%s\n' "$own_report" > "$STATE/own.next" || return 1
  if [ "$publish_ready" != 1 ]; then
   "$JQ" -e -L "$ROOT" --arg ssid "$roam_ssid" --arg mac "$roam_self_mac" --slurpfile own "$STATE/links.json" \
    'include "common"; public_ok($ssid;$mac;[$own[0][].bssid])' "$STATE/own.next" >/dev/null || return 1
@@ -654,7 +654,8 @@ apply_list() {
 
 clear_tables() {
  local clear_rc=0
- rm -f "$PUBLIC/own.json"
+ own_report=null; own_digest=""
+ rm -f "$PUBLIC/own.json" "$STATE/status.json"
  if [ -r "$STATE/config.json" ] && [ -r "$STATE/links.json" ] && [ -r "$STATE/object" ]; then
   roam_ssid=$("$JQ" -r .ssid "$STATE/config.json")
   printf '%s\n' '{"list":[]}' > "$STATE/request.json"
@@ -674,7 +675,7 @@ audit_matches() {
 }
 
 write_status() {
- local tick own_file=/dev/null peer_file=/dev/null request_file=/dev/null marker_file=/dev/null fleet_file=/dev/null config_file=/dev/null transition own_digest="" applied=false
+ local tick own_file=/dev/null peer_file=/dev/null request_file=/dev/null marker_file=/dev/null fleet_file=/dev/null config_file=/dev/null transition applied=false
  tick=$(now)
  [ ! -r "$STATE/links.json" ] || own_file=$STATE/links.json
  [ ! -r "$STATE/peer.json" ] || peer_file=$STATE/peer.json
@@ -682,14 +683,16 @@ write_status() {
  [ ! -r "$STATE/peer.last-good" ] || marker_file=$STATE/peer.last-good
  [ ! -r "$STATE/fleet.status.json" ] || fleet_file=$STATE/fleet.status.json
  [ ! -r "$STATE/config.json" ] || config_file=$STATE/config.json
- [ ! -r "$STATE/own.digest" ] || IFS= read -r own_digest < "$STATE/own.digest"
  if [ "$force_apply" = 0 ] && [ "$cycle_state" != error ] && [ "$cycle_state" != stopped ] &&
     [ -n "$status_apply" ] && [ -r "$STATE/applied.request.json" ] &&
     cmp -s "$STATE/request.json" "$STATE/applied.request.json"; then applied=true; fi
  if [ "$cycle_state" != ok ] && [ "$cycle_state" != stopped ]; then
   status_last_error=$cycle_reason; status_last_error_at=$tick
  fi
+ # Commit the exact heartbeat together with its check time and digest. The public
+ # v1 file may already contain the next heartbeat when the observer reads us.
  "$JQ" -cn --arg profile "$ROAM_PROFILE" --arg mode "${mode:-unknown}" --arg state "$cycle_state" --arg reason "$cycle_reason" \
+  --argjson own_report "$own_report" \
   --arg fetch_result "$fetch_reason" --arg pid "$$" --argjson tick "$tick" \
   --arg ssid "${roam_ssid:-}" --arg own_digest "$own_digest" --argjson applied "$applied" \
   --argjson interval "${roam_interval:-30}" --argjson ttl "${roam_ttl:-0}" \
@@ -707,7 +710,7 @@ write_status() {
    (try ($marker|fromjson|if type=="number" and floor==. and .>=0 then . else null end) catch null) as $good |
    (if $good!=null and $tick>=$good then $tick-$good else null end) as $age |
    {version:3,profile:$profile,ssid:$ssid,own_digest:$own_digest,mode:$mode,pid:($pid|tonumber),sampled_uptime:$tick,
-    state:$state,reason:$reason,interval_seconds:$interval,
+    own_report:$own_report,state:$state,reason:$reason,interval_seconds:$interval,
     cache:{full_scans:$full_scans,hits:$cache_hits,full_interval_seconds:$full_interval,peer_interval_seconds:$peer_interval},
     last_success:{check:($check|stamp),collect:($collect|stamp),fetch:($fetch|stamp),apply:($apply|stamp)},
     peer:{last_revision_uptime:$good,age_at_sample_seconds:$age,ttl_seconds:$ttl,
@@ -741,13 +744,16 @@ read_status() {
    printf '{"version":3,"profile":"%s","state":"unavailable","reason":"no_status"}\n' "$ROAM_PROFILE"
    return 1
   }
+ # Pin this generation before sampling uptime, even if the worker renames
+ # the next snapshot while jq is starting.
+ exec 8< "$STATE/status.json"
  tick=$(now) || return 1
  "$JQ" -e --arg profile "$ROAM_PROFILE" --argjson tick "$tick" '
   select(type=="object" and .version==3 and .profile==$profile and
     (.sampled_uptime|type=="number") and (.interval_seconds|type=="number")) |
   .sample_state=.state | .sample_reason=.reason |
   .snapshot_age_seconds=($tick-.sampled_uptime) |
-  .snapshot_fresh=(.snapshot_age_seconds>=0 and .snapshot_age_seconds<=(3*.interval_seconds)) |
+  .snapshot_fresh=(.snapshot_age_seconds>=0 and .snapshot_age_seconds<(3*.interval_seconds)) |
   .peer.age_seconds=(if .peer.last_revision_uptime!=null and $tick>=.peer.last_revision_uptime
     then $tick-.peer.last_revision_uptime else null end) |
   .peer.fresh=(.snapshot_fresh and .state!="stopped" and .counts.cached_peer>0 and
@@ -758,7 +764,7 @@ read_status() {
     .fresh=($view.snapshot_fresh and $view.state!="stopped" and .age_seconds!=null and
       (if .auto==true then $tick<.expires_uptime else .age_seconds<$view.peer.ttl_seconds end) and .cached_count>0)) |
     if any(.peers[];.auto==true) then .peer.fresh=any(.peers[];.fresh) else . end else . end |
-  if .snapshot_fresh then . else .state="stale" | .reason="status_stale" end' "$STATE/status.json"
+  if .snapshot_fresh then . else .state="stale" | .reason="status_stale" end' <&8
 }
 
 stop_daemon() {
@@ -777,7 +783,7 @@ stop_daemon() {
 
 cycle() {
  local tick full=0 changed=0 probe_ok=0 topology_changed=0 legacy_due=0
- cycle_state=ok; cycle_reason=ok
+ cycle_state=ok; cycle_reason=ok; own_report=null
  tick=$(now)
  if [ "${mode:-once}" = daemon ]; then
   if ! config_signature; then
@@ -830,8 +836,8 @@ cycle() {
   if [ "$changed" = 1 ] || [ "$topology_changed" = 1 ] || [ "$probe_ok" != 1 ] || [ ! -r "$STATE/applied.request.json" ]; then force_apply=1; fi
  else cache_hits=$((cache_hits+1))
  fi
- status_check=$(now)
  publish || { clear_tables || true; cycle_state=error; cycle_reason=publish_failed; return 1; }
+ status_check=$(now)
  if [ "${mode:-once}" != daemon ] || [ "$tick" -ge "$peer_due" ]; then legacy_due=1; fi
  if [ "$legacy_due" = 1 ] || [ "$mesh_auto" = 1 ]; then
   if fetch_peer; then
@@ -868,7 +874,7 @@ run_cycle() {
 }
 
 main() {
- local mode=${1:-} start elapsed delay
+ local mode=${1:-} start elapsed delay startup=1
  if [ "$mode" = fetch ]; then
   shift
   [ "$#" -eq 9 ] || return 2
@@ -916,6 +922,12 @@ main() {
     start=$(now); roam_interval=${roam_interval:-30}
     run_cycle || true
     elapsed=$(($(now) - start)); delay=$((roam_interval - elapsed))
+    # The first peer cache can arrive after our first check. Allow for the
+    # observer's five-second startup wait and a peer fetch, then check once.
+    if [ "$startup" = 1 ] && [ "$mesh_auto" = 1 ] && [ "$fetch_reason" != ok ] && [ "$delay" -gt 8 ]; then
+     delay=8
+    fi
+    startup=0
     [ "$delay" -ge 1 ] || delay=1
     # Only the daemon owns FD9. An orphaned sleeper must not block restart.
     sleep "$delay" 9>&- & roam_sleep_pid=$!

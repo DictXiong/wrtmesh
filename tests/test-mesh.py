@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise Mesh collection, peer overrides and the CGI with target ucode and inert data."""
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -90,6 +91,8 @@ config roaming 'main'
         (stage / 'mesh.uc').write_text(
             (source / 'mesh.uc').read_text()
             .replace('/tmp/wrtmesh-private/mesh', str(state))
+            .replace('/tmp/wrtmesh-private', str(stage / 'private'))
+            .replace('/tmp/wrtmesh-fetch.', str(stage / 'fetch.'))
             .replace('/etc/config/', str(config) + '/')
             .replace('/tmp/wrtmesh-public/', str(stage / 'public') + '/')
             .replace('/usr/lib/wrtmesh/helper.sh', str(helper))
@@ -123,6 +126,8 @@ export function connect() {{
 			: [{{ get_status: {{}}, get_clients: {{}} }}],
 		call: (object, method, args) => {{
 			let db = json(readfile('{stage}/bus.json'));
+			if (object == 'network.wireless' && db.advance_uptime)
+				writefile('{clock}', db.advance_uptime);
 			if (object == 'umdns' && method == 'query') {{
 				writefile('{stage}/queries.jsonl', (readfile('{stage}/queries.jsonl') ?? '') + sprintf('%J', args) + '\n');
 				return {{}};
@@ -404,6 +409,92 @@ print(result.status);
         assert rpc('status')['local']['gateway'] is None
         assert rpc('remove', bridge_mac=new_mac) == {'saved': True}
         assert rpc('status')['peers'] == []
+
+        # Advance the clock during collection. The public v1 file can already
+        # be one heartbeat ahead of the worker's last committed snapshot.
+        (config / 'wireless').write_text("""config wifi-iface 'iot'
+ option mode 'ap'
+ option device 'radio0'
+ option ssid 'IoT'
+ option encryption 'psk2'
+""")
+        (config / 'wrtmesh').write_text("""config roaming 'iot'
+ option enabled '1'
+ option section 'iot'
+ option iface 'ap-iot'
+ option mlo '0'
+ option max_links '1'
+ option interval '30'
+ option ttl '180'
+""")
+        bus['network.wireless:status']['radio0']['interfaces'] = [{'ifname': 'ap-iot', 'section': 'iot'}]
+        bus['advance_uptime'] = '1525.00 0.00\n'
+        (stage / 'bus.json').write_text(json.dumps(bus))
+        address = bus['hostapd.ap-iot:get_status']['bssid']
+        nr = address.replace(':', '') + '00000000732409'
+        envelope = {'version': 1, 'bridge_mac': local_mac, 'ssid': 'IoT', 'revision': remote['revision'],
+                    'reports': [{'ssid': 'IoT', 'bssid': address, 'nr': nr}]}
+        newer = {**envelope, 'revision': '22222222-2222-4222-8222-222222222222'}
+        public = stage / 'public/iot/own.json'
+        private = stage / 'private/iot/status.json'
+        for path in (public, private):
+            path.parent.mkdir(parents=True, exist_ok=True)
+        public.write_text(json.dumps(newer))
+        digest = hashlib.sha256(f'{address}:{nr}'.encode()).hexdigest()
+
+        sampler = stage / 'mesh-sample.uc'
+        local = state / 'local.json'
+
+        def sample(published, completed, report):
+            at(1524)
+            private.write_text(json.dumps({
+                'version': 3, 'profile': 'iot', 'ssid': 'IoT', 'state': 'degraded',
+                'sampled_uptime': completed, 'interval_seconds': 30,
+                'last_success': {'check': published}, 'own_report': report, 'own_digest': digest,
+            }))
+            run([str(sampler)])
+            return json.loads(local.read_text())
+
+        for published, completed, report in [(1495, 1496, envelope), (1525, 1525, newer), (1520, 1525, newer)]:
+            snapshot = sample(published, completed, report)
+            assert snapshot['seen'] == 1525 and not snapshot['skipped'], snapshot
+            assert snapshot['data']['roaming'][0]['parts'] == [
+                {'source': 'iot', 'age': 1525 - published, 'ttl': 125, 'envelope': report, 'digest': digest}]
+        for published, completed, report, reason in [
+            (1526, 1526, newer, 'worker_unavailable'),
+            (1525, 1524, newer, 'worker_unavailable'),
+            (1435, 1440, envelope, 'publication_stale'),
+            (1524, 1525, None, 'invalid_report'),
+        ]:
+            snapshot = sample(published, completed, report)
+            assert snapshot['data']['roaming'] == [] and snapshot['skipped'] == {'IoT': reason}, snapshot
+        assert 'skipped' not in rpc('status')['local']
+
+        # Delay the first worker commit without sleeping or racing a real timer.
+        pending = stage / 'pending.json'
+        delays = stage / 'delays'
+        sampler.write_text(sampler.read_text().replace("let bus;", f"""
+function sleep(ms) {{
+    if (fs.access('{local}')) die('published incomplete startup snapshot');
+    fs.writefile('{delays}', (fs.readfile('{delays}') ?? '') + ms + '\\n');
+    if (fs.access('{pending}')) fs.rename('{pending}', '{private}');
+}}
+let bus;"""))
+        sample(1520, 1525, newer)
+        private.rename(pending)
+        local.unlink()
+        run([str(sampler)])
+        first = json.loads(local.read_text())
+        assert not first['skipped'] and first['data']['roaming'][0]['parts'][0]['envelope'] == newer
+        assert delays.read_text().splitlines() == ['250']
+        private.unlink()
+        local.unlink()
+        delays.unlink()
+        run([str(sampler)])
+        assert json.loads(local.read_text())['skipped'] == {'IoT': 'worker_unavailable'}
+        assert delays.read_text().splitlines() == ['250'] * 20
+        run([str(sampler)])
+        assert delays.read_text().splitlines() == ['250'] * 20
 
 
 def main():

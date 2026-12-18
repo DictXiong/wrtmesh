@@ -11,7 +11,7 @@ let config = mesh.cursor();
 let overrides = mesh.overrides(config);
 
 if (ARGV[0] == 'roaming') {
-	print(mesh.roaming_overlay(config, ARGV[1], mesh.uptime()), '\n');
+	print(mesh.roaming_overlay(config, ARGV[1]), '\n');
 	exit(0);
 }
 
@@ -237,13 +237,23 @@ function topology(lan, peers, neighbours4) {
 
 let lan = mesh.lan_status(bus);
 let node = mesh.identity(bus);
-let now = mesh.uptime();
 let peers = slice(filter(mesh.peer_inventory(config, overrides).peers, p => p.bridge_mac != node.bridge_mac), 0, mesh.limit);
 let neighbours4 = neighbours(rtnl.const.AF_INET);
-let local = mesh.bounded_snapshot({ version: 1, ...node, ...stations(neighbours4, now), ...topology(lan, peers, neighbours4),
-	roaming: mesh.local_roaming(config, bus, node.bridge_mac, now),
+let clients = stations(neighbours4, mesh.uptime());
+let paths = topology(lan, peers, neighbours4);
+let networks = mesh.local_networks(config, bus);
+let sample = mesh.local_roaming(networks, node.bridge_mac);
+// procd starts the observer and workers together. Give the workers up to
+// five seconds to commit before peers can see the first snapshot.
+if (!fs.access(mesh.state + '/local.json')) {
+	for (let i = 0; i < 20 && index(values(sample.skipped), 'worker_unavailable') >= 0; i++) {
+		sleep(250);
+		sample = mesh.local_roaming(networks, node.bridge_mac);
+	}
+}
+let local = mesh.bounded_snapshot({ version: 1, ...node, ...clients, ...paths, roaming: sample.roaming,
 	revision: trim(fs.readfile('/proc/sys/kernel/random/uuid', 40) ?? '') });
-write('local', { seen: now, data: local });
+write('local', { seen: sample.seen, skipped: sample.skipped, data: local });
 
 let previous = mesh.read_json(mesh.state + '/peers.json', mesh.cache_limit) ?? {};
 let cache = {};

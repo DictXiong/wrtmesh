@@ -400,6 +400,25 @@ def run_status_tests(root, qemu):
         fresh_workers = copy.deepcopy(workers)
         for worker in fresh_workers.values(): worker['sampled_uptime'] = 196
         expect('outer-heartbeat-cannot-refresh-frozen-radio', execute(value, fresh_workers, now=196), 'stale', 'peer_reports_stale')
+        # A fresh observer sampled these reports 29 seconds after publication.
+        value = copy.deepcopy(entry)
+        value['seen'] = 129
+        for part in value['data']['roaming'][0]['parts']:
+            part['age'] = 29
+        for worker in fresh_workers.values():
+            worker['sampled_uptime'] = 194
+        expect('report-age-94', execute(value, fresh_workers, now=194), 'active', 'ready')
+        expect('report-age-95', execute(value, fresh_workers, now=195), 'stale', 'peer_reports_stale')
+        # New publishers allow one more worker cycle. The observer still expires at 95s.
+        for part in value['data']['roaming'][0]['parts']:
+            part['ttl'] = 125
+            value['report_seen'][ssid][part['source']]['ttl'] = 125
+        expect('snapshot-age-95', execute(value, fresh_workers, now=224), 'stale', 'peer_stale')
+        value['seen'] = 160
+        for part in value['data']['roaming'][0]['parts']:
+            part['age'] = 60
+        expect('report-age-124', execute(value, fresh_workers, now=224), 'active', 'ready')
+        expect('report-age-125', execute(value, fresh_workers, now=225), 'stale', 'peer_reports_stale')
         value = copy.deepcopy(entry)
         value['seen'] = 600
         for part in value['data']['roaming'][0]['parts']:

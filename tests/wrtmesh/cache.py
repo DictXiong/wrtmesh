@@ -33,7 +33,8 @@ print(text,end="")
   self.gate=self.p/'release';self.counter=self.p/'sleep-count';self.gate.write_text('0')
   sleeper=self.bin/'gated-sleep'
   sleeper.write_text('#!'+shutil.which('python3')+'\n'+f'''from pathlib import Path
-import time
+import sys,time
+Path({str(self.p/'sleep-delay')!r}).write_text(sys.argv[1])
 c=Path({str(self.counter)!r});n=int(c.read_text())+1 if c.exists()else 1;c.write_text(str(n))
 while int(Path({str(self.gate)!r}).read_text())<n:time.sleep(.01)
 ''');sleeper.chmod(0o700)
@@ -94,7 +95,7 @@ def steady_and_invalidation():
   value='家用%"\\';m.rename('iot',value);m.step(340)
   assert json.loads(m.pub('iot').read_text())['ssid']==value
   saved=m.config.read_bytes();m.profiles['iot']['enabled']='0';m.save_multi();b=m.step(370)
-  assert b['state']=='error'and not m.pub('iot').exists(),'invalid config must withdraw cached heartbeat'
+  assert b['state']=='error'and b['own_report']is None and not m.pub('iot').exists(),'invalid config must withdraw cached heartbeat'
   c=m.count('show_neighbor');m.config.write_bytes(saved);m.profiles['iot']['enabled']='1';m.step(400)
   assert m.count('show_neighbor')==c+1 and m.pub('iot').exists(),'exact old config restore must revalidate'
   c=m.count('show_neighbor');st=m.radio['phy0.0-ap1']['status'];m.radio['phy0.0-ap1']['status']=st.replace('state=ENABLED','state=DISABLED');m.objects['hostapd.phy0.0-ap1']['status']='DISABLED';m.save_radio();m.step(430)

@@ -239,12 +239,28 @@ IP/MAC checks, expiry rules and hostapd application evidence.
 The default schedule is a 30-second local check and heartbeat, and a
 300-second strict collection/actual-table audit. Automatic candidates reuse
 the observer's 30-second peer snapshots at each worker check; no extra
-per-SSID HTTP request is made. The snapshot expires after 95 seconds. Individual
-report workers also carry bounded lifetimes based on their check interval
-(95–900 seconds), retaining frozen-generation age across fresh observer
-snapshots. A longer check interval does not incorrectly expire after 95 seconds
-while its observer remains healthy. Station-count changes do not invalidate AP
-metadata.
+per-SSID HTTP request is made. The snapshot expires after 95 seconds.
+Each automatic neighbor report carries a lifetime of three publisher check
+intervals, with a minimum of 125 seconds. This covers four default 30-second
+waits (local sampling, peer polling, application and the next worker check)
+plus five seconds of scheduling slack. Receivers honor shorter lifetimes
+from older peers down to 95 seconds. A fresh snapshot cannot renew a frozen
+report revision. Station-count changes do not invalidate AP metadata.
+
+Each worker commits its local report, digest and publication time together in
+its private `status.json`. The observer reads the snapshots before
+sampling uptime once for all report ages. This keeps each revision paired
+with its own timestamp even when a worker publishes during collection.
+Local worker evidence expires at three check intervals (90 seconds by
+default). The receiving AP applies the separate report lifetime above.
+The public v1 `own.json` remains available for legacy peers.
+
+At startup the observer groups local networks once and rechecks worker
+snapshots every 250 ms for up to five seconds. It publishes the available
+reports even if a worker never becomes ready. An automatic
+worker whose first fetch fails checks the shared cache again after at most
+eight seconds, then resumes its configured schedule. These startup checks
+do not retain withdrawn reports or extend any expiry time.
 
 Migrated pinned peers keep their 60-second fetch and default 180-second
 revision expiry. The legacy configuration names one explicit peer per profile
@@ -298,6 +314,16 @@ enabled internal workers after validating the complete typed section set,
 token bounds and the seventeen-controller limit. Status is read-only
 and does not take the worker's exclusive lock. Reload reconciles enabled procd
 instances and invalidates configuration caches without restarting wireless.
+
+For a missing neighbor, check the publishing AP first. Its private
+`/tmp/wrtmesh-private/mesh/local.json` records why an enabled network was
+omitted under `skipped`. For each part in `data.roaming[].parts[]`, match
+`envelope.revision` to the worker's `own_report.revision` before comparing
+ages. The snapshot's `seen` minus the part's `age` should equal the worker's
+`last_success.check` (publication uptime). `sampled_uptime` records the later
+status update. On the receiving AP, `/tmp/wrtmesh-private/mesh/peers.json`
+keeps the earliest estimated publication time for each source revision in
+`report_seen`. A fresh peer snapshot can contain an expired report.
 
 Before a live package upgrade, the pre-install hook stops the old service and
 waits for existing old and new worker locks, including profiles absent from the

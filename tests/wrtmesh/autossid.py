@@ -28,7 +28,8 @@ def automatic_rotation():
         (m.cfgdir / 'wrtmesh_peers').write_text('config peer p_fixture\n')
         overlay = m.p / 'overlay.json'
         fake_ucode = m.bin / 'ucode'
-        fake_ucode.write_text('#!/bin/sh\ncat ' + shlex.quote(str(overlay)) + '\n')
+        fetch = 'cat ' + shlex.quote(str(overlay)) + '\n'
+        fake_ucode.write_text('#!/bin/sh\n' + fetch)
         fake_ucode.chmod(0o700)
         m.helper.write_text(m.helper.read_text().replace('/usr/bin/ucode', str(fake_ucode)))
         m.lan.update(proto='static', l3_device='br-lan',
@@ -51,16 +52,41 @@ def automatic_rotation():
             overlay.write_text(json.dumps([value]))
             return digest
 
+        # The observer has not populated its cache on the first pass.
+        m.at(92)
+        publish(92, reason='identity_pending')
+        m.start()
+        delay = m.p / 'sleep-delay'
+        assert not m.table('sensor') and int(delay.read_text()) == 8
         digest = publish(100)
-        status = m.start()
+        status = m.step(100, peer=False)
+        assert int(delay.read_text()) == 30
         assert status['state'] == 'ok', status
         assert len(m.table('sensor')) == 1
         assert status['applied_peers'][0]['digests'] == [digest]
         assert status['applied_peers'][0]['bssids'] == [envelope['reports'][0]['bssid']]
         assert not m.curl_log.exists(), 'automatic candidates must reuse the peer snapshot cache'
         shows, writes = m.count('show_neighbor'), m.writes()
+        # Interleave a reader after the public heartbeat changes, before the
+        # worker commits the corresponding status. Simulate a slow fetch.
+        previous = json.loads(m.pub('sensor').read_text())
+        during = m.p / 'during.json'
+        public_during = m.p / 'public-during.json'
+        fake_ucode.write_text('#!/bin/sh\nset -e\n' +
+                              shlex.join(['cp', str(m.state_path('sensor') / 'status.json'), str(during)]) +
+                              '\n' + shlex.join(['cp', str(m.pub('sensor')), str(public_during)]) +
+                              '\necho 135.00 0.00 > ' + shlex.quote(str(m.clock)) + '\n' + fetch)
         publish(130)
         status = m.step(130, peer=False)
+        fake_ucode.write_text('#!/bin/sh\n' + fetch)
+        old = json.loads(during.read_text())
+        current = json.loads(m.pub('sensor').read_text())
+        assert previous['revision'] != current['revision'] and json.loads(public_during.read_text()) == current
+        assert old['own_report'] == previous and old['last_success']['check'] == 100
+        assert status['own_report'] == current and status['last_success']['check'] == 130
+        assert status['sampled_uptime'] == 135
+        canonical = '\n'.join(sorted(row['bssid'] + ':' + row['nr'] for row in current['reports']))
+        assert old['own_digest'] == status['own_digest'] == hashlib.sha256(canonical.encode()).hexdigest()
         assert m.count('show_neighbor') == shows and m.writes() == writes
         # New BSSID and real NR generation, while local UCI and topology remain unchanged.
         report = envelope['reports'][0]
@@ -87,6 +113,7 @@ def automatic_rotation():
             publish(tick, reason=reason)
             status = m.step(tick, peer=False)
             assert m.table('sensor') == [] and not status['applied_peers']
+            assert int(delay.read_text()) == 30
         publish(430, bad_digest=True)
         status = m.step(430, peer=False)
         assert m.table('sensor') == [] and not status['applied_peers']

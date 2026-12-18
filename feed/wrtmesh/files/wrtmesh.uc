@@ -45,9 +45,9 @@ function context() {
 
 function status() {
 	let ctx = context();
-	let now = mesh.uptime(), wall = time();
 	let local = mesh.read_json(mesh.state + '/local.json', mesh.response_limit);
 	let cache = mesh.read_json(mesh.state + '/peers.json', mesh.cache_limit) ?? {};
+	let now = mesh.uptime(), wall = time();
 	let local_age = local?.data?.bridge_mac == ctx.node.bridge_mac ? mesh.age(local, now) : null;
 	let peers = [];
 	for (let p in slice(ctx.peers, 0, mesh.limit)) {
@@ -67,7 +67,7 @@ function status() {
 		local: local_age != null && local_age < mesh.ttl ? local.data : ctx.node,
 		local_age, local_updated_at: local_age == null ? null : wall - local_age,
 		address: ctx.lan?.address,
-		peers: mesh.roaming_status(ctx.config, peers, cache, now, wall), profiles: keys(mesh.profiles(ctx.config))
+		peers: mesh.roaming_status(ctx.config, peers, cache), profiles: keys(mesh.profiles(ctx.config))
 	};
 }
 

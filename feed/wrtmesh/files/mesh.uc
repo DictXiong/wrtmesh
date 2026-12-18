@@ -6,6 +6,8 @@ import * as uci from 'uci';
 
 export const state = '/tmp/wrtmesh-private/mesh';
 export const ttl = 95;
+// Allow one more default worker cycle between adopting a report and checking it again.
+const min_report_ttl = ttl + 30;
 export const limit = 15;
 export const response_limit = 65536;
 export const cache_limit = 1048576;
@@ -460,9 +462,19 @@ export function configured_networks(cursor) {
 	return values(networks);
 };
 
-export function worker_status(id, now) {
-	let directory = profile_state(id);
-	let value = directory ? read_json(directory + '/status.json', 65536) : null;
+function worker_snapshots(networks) {
+	let workers = {};
+	for (let network in networks)
+		for (let p in network.profiles) {
+			if (!p.enabled) continue;
+			let directory = profile_state(p.id);
+			if (directory)
+				workers[p.id] = read_json(directory + '/status.json', 65536);
+		}
+	return workers;
+}
+
+function worker_status(id, value, now) {
 	let elapsed = type(value?.sampled_uptime) == 'int' ? now - value.sampled_uptime : null;
 	if (value?.version != 3 || value.profile != id || elapsed == null || elapsed < 0 ||
 	    type(value.interval_seconds) != 'int' || value.interval_seconds < 30 ||
@@ -470,38 +482,7 @@ export function worker_status(id, now) {
 	    index(['ok', 'degraded'], value.state) < 0)
 		return null;
 	return value;
-};
-
-export function local_roaming(cursor, bus, addr, now) {
-	let result = [];
-	for (let network in local_networks(cursor, bus)) {
-		if (!network.enabled || !network.supported)
-			continue;
-		let parts = [], reports = {}, valid = true;
-		for (let p in network.profiles) {
-			if (!p.enabled)
-				continue;
-			let status = worker_status(p.id, now);
-			let envelope = report_envelope(read_json('/tmp/wrtmesh-public/' +
-				(p.id == 'main' ? '' : p.id + '/') + 'own.json', 16384), addr, network.ssid);
-			if (!status || status.ssid != network.ssid || !envelope ||
-			    !clean_string(status.own_digest) || !match(status.own_digest, /^[0-9a-f]{64}$/)) {
-				valid = false;
-				break;
-			}
-			for (let report in envelope.reports) {
-				if (reports[report.bssid])
-					valid = false;
-				reports[report.bssid] = true;
-			}
-			push(parts, { source: p.id, envelope, digest: status.own_digest,
-				age: now - status.sampled_uptime, ttl: max(ttl, min(900, status.interval_seconds * 3)) });
-		}
-		if (valid && length(parts) && length(reports) <= 3)
-			push(result, { ssid: network.ssid, security: network.security, parts });
-	}
-	return result;
-};
+}
 
 export function roaming_network(raw, addr) {
 	let network = ssid(raw?.ssid), mode = security(raw?.security);
@@ -524,6 +505,47 @@ export function roaming_network(raw, addr) {
 		push(parts, { source: item.source, envelope, digest: item.digest, age: item.age, ttl: item.ttl ?? ttl });
 	}
 	return length(bssids) <= 3 ? { ssid: network, security: mode, parts } : null;
+};
+
+export function local_roaming(networks, addr) {
+	let workers = worker_snapshots(networks);
+	// Seal the snapshot after all reads. Every part age and the outer sample
+	// age must refer to this same instant, even across an uptime tick.
+	let seen = uptime(), roaming = [], skipped = {};
+	for (let network in networks) {
+		if (!network.enabled)
+			continue;
+		if (!network.supported) {
+			skipped[network.ssid] = network.reason;
+			continue;
+		}
+		let parts = [];
+		for (let p in network.profiles) {
+			if (!p.enabled)
+				continue;
+			let status = worker_status(p.id, workers[p.id], seen);
+			let published = status?.last_success?.check;
+			if (!status || status.ssid != network.ssid || type(published) != 'int' ||
+			    published < 0 || published > status.sampled_uptime) {
+				skipped[network.ssid] = 'worker_unavailable';
+				break;
+			}
+			if (seen - published >= status.interval_seconds * 3) {
+				skipped[network.ssid] = 'publication_stale';
+				break;
+			}
+			push(parts, { source: p.id, envelope: status.own_report, digest: status.own_digest,
+				age: seen - published, ttl: max(min_report_ttl, status.interval_seconds * 3) });
+		}
+		if (network.ssid in skipped)
+			continue;
+		let report = roaming_network({ ssid: network.ssid, security: network.security, parts }, addr);
+		if (report)
+			push(roaming, report);
+		else
+			skipped[network.ssid] = 'invalid_report';
+	}
+	return { seen, roaming, skipped };
 };
 
 export function reconcile() {
@@ -669,6 +691,7 @@ export function roaming_overlay(cursor, id, now, existing_cache, known_own) {
 			target = network;
 	let overlays = peer_inventory(cursor, overrides(cursor)).managed;
 	let cache = existing_cache ?? read_json(state + '/peers.json', cache_limit) ?? {};
+	now ??= uptime();
 	let own = {};
 	for (let names in values(known_own ?? local_profile_bssids_from_public(cursor)))
 		for (let address in names)
@@ -759,12 +782,14 @@ function row_state(reason) {
 }
 
 export function roaming_status(cursor, peers, cache, now, wall) {
-	let networks = configured_networks(cursor), workers = {}, raw_workers = {}, overlays = {};
+	let networks = configured_networks(cursor), workers = {}, overlays = {};
+	let raw_workers = worker_snapshots(networks);
+	now ??= uptime();
+	wall ??= time();
 	let own = local_profile_bssids_from_public(cursor);
 	for (let network in networks)
 		for (let p in network.profiles) {
-			workers[p.id] = worker_status(p.id, now);
-			raw_workers[p.id] = read_json(profile_state(p.id) + '/status.json', 65536);
+			workers[p.id] = worker_status(p.id, raw_workers[p.id], now);
 			if (length(filter(peers, peer => peer.automatic && index(peer.ssids ?? [], network.ssid) >= 0)))
 				overlays[p.id] = roaming_overlay(cursor, p.id, now, cache, own);
 		}

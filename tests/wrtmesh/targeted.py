@@ -122,6 +122,8 @@ def lifecycle_status():
    except BlockingIOError:pass
    else:raise AssertionError('daemon must hold its exclusive lock')
   x=status(m,shell=C7);assert x['state']=='ok' and x['snapshot_fresh'] and x['peer']['fresh']
+  m.at(189);assert status(m,shell=C7)['snapshot_fresh']
+  m.at(190);assert not status(m,shell=C7)['snapshot_fresh']
   m.at(290);old=status(m,shell=C7)
   assert old['state']=='stale'and not old['snapshot_fresh']and not old['peer']['fresh']and old['peer']['age_seconds']==190
   assert before=={str(p):p.read_bytes()if p.exists()else b''for p in logs},'status invoked a control/config/network fixture'
@@ -131,7 +133,7 @@ def lifecycle_status():
   daemon.send_signal(signal.SIGTERM);assert daemon.wait(timeout=12)==0
   assert all(not still_same(k)for k in kids),'owned background sleep survived TERM'
   with lock.open('a')as f:fcntl.flock(f,fcntl.LOCK_EX|fcntl.LOCK_NB)
-  stopped=status(m,shell=C7);assert stopped['state']=='stopped' and not stopped['peer']['fresh']
+  stopped=status(m,shell=C7);assert stopped['state']=='stopped' and not stopped['peer']['fresh'] and stopped['own_report']is None
   run(m,'preflight','iot',C7)
   return {'readonly_status_works_under_daemon_lock':True,'stale_snapshot_detected':True,'status_bypasses_tools':True,'captured_sleep_children':kids,'TERM_releases_lock_and_reaps_sleep':True,'immediate_preflight_passed':True}
  finally:
