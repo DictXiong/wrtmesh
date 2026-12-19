@@ -85,12 +85,42 @@ function client_station(key, client, iface, status, bss_links) {
 		links, assoc_link_id: assoc_id, signal: client.signal, rx: client.rate?.rx, tx: client.rate?.tx });
 }
 
+function luci_hints(aliases) {
+	// With client-hints, rpcd merges fresh cached results with local DHCP.
+	// Stock LuCI may issue DNS queries for the entire neighbour table.
+	if (!fs.access('/etc/config/client_hints'))
+		return;
+
+	let hints;
+	try {
+		hints = mesh.call(bus, 'luci-rpc', 'getHostHints');
+	} catch (e) {
+		return;
+	}
+	if (type(hints) != 'object')
+		return;
+
+	// Primary MACs precede their links. LuCI ranks the current lease or
+	// cached address ahead of neighbours left over from a previous SSID.
+	for (let addr, sta in aliases) {
+		let hint = hints[uc(addr)] ?? hints[addr];
+		if (!sta || type(hint) != 'object')
+			continue;
+		let name = mesh.label(hint.name, 64);
+		if (name && name != '*' && name != '-')
+			sta.name ??= name;
+		sta.ipv4 ??= mesh.station_ip(mesh.array(hint.ipaddrs)[0], 4);
+		sta.ipv6 ??= mesh.station_ip(mesh.array(hint.ip6addrs)[0], 16);
+	}
+}
+
 function station_hints(stations, neighbours4) {
 	let aliases = {};
 	for (let sta in stations) {
 		for (let addr in [sta.mac, ...map(sta.links ?? [], link => link.mac)])
 			aliases[addr] = addr in aliases && aliases[addr] !== sta ? null : sta;
 	}
+	luci_hints(aliases);
 	for (let row in neighbours4) {
 		let sta = aliases[mesh.mac(row.lladdr) ?? ''];
 		if (sta && !sta.ipv4 && !(row.state & (0x01 | 0x20)))

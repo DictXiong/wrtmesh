@@ -75,6 +75,15 @@ map labels the bridge, local port and peer-side port. Forwarding data can point
 through a switch, and entries age out. The map shows unknown ports when the
 available evidence is incomplete. PPP dial-up next hops are omitted.
 
+On stock OpenWrt the observer gets client addresses from the neighbour
+table and names and addresses from local DHCP leases. On firmware with
+`client-hints`, it also reads LuCI's cached host hints once per sample
+with connected clients. It shares the preferred hostname and one address
+per family for each associated station with configured peers. This lets a
+bridged AP report a guest's current address even when an old LAN neighbour
+entry remains. Missing hints fall back to the usual local sources. MaoFan
+device labels stay local.
+
 The **Mesh** section in Overview shows the topology and a compact remote
 client table ordered by access node. Host/IP, SSID/node, client MAC, signal and
 link rates are visible without opening client details. The host column uses the station

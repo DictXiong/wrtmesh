@@ -17,7 +17,7 @@ def test(root, qemu):
     local_mac = '02:00:00:00:00:01'
     legacy_mac = '02:00:00:00:00:21'
     new_mac = '02:00:00:00:00:22'
-    station_mac = '02:00:00:00:00:70'
+    station_mac = '02:00:00:00:00:ab'
     mld_mac = '02:00:00:00:00:74'
     ap_mld = '02:00:00:00:01:74'
     link0 = {'link_id': 0, 'address': '02:00:00:00:00:75', 'bssid': '02:00:00:00:01:75'}
@@ -126,6 +126,11 @@ export function connect() {{
 			: [{{ get_status: {{}}, get_clients: {{}} }}],
 		call: (object, method, args) => {{
 			let db = json(readfile('{stage}/bus.json'));
+			if (object == 'luci-rpc' && method == 'getHostHints') {{
+				writefile('{stage}/hint-calls', (readfile('{stage}/hint-calls') ?? '') + 'x');
+				if (db.hints_error)
+					die('host hints unavailable');
+			}}
 			if (object == 'network.wireless' && db.advance_uptime)
 				writefile('{clock}', db.advance_uptime);
 			if (object == 'umdns' && method == 'query') {{
@@ -282,6 +287,51 @@ export function request(cmd, flags, args) {{
         assert cgi('192.168.2.21', query='identity=1')[0] == 403
         assert cgi('192.168.1.21', server='192.168.10.1')[0] == 403
         assert cgi('192.168.1.21', method='POST')[0] == 405
+
+        # Stock rpcd may perform DNS lookups. Only use the cached provider
+        # when installed, once per snapshot, and exercise the actual peer CGI.
+        calls = stage / 'hint-calls'
+        assert not calls.exists()
+        marker = config / 'client_hints'
+        marker.touch()
+        empty = {**bus, 'hostapd.ap-iot:get_clients': {}, 'hostapd.ap-mld0:get_clients': {}}
+        (stage / 'bus.json').write_text(json.dumps(empty))
+        run([str(stage / 'mesh-sample.uc')])
+        assert not calls.exists()
+
+        def reported(hints, *, unavailable=False):
+            sample_bus = {**bus, 'luci-rpc:getHostHints': hints, 'hints_error': unavailable}
+            (stage / 'bus.json').write_text(json.dumps(sample_bus))
+            run([str(stage / 'mesh-sample.uc')])
+            return {s['mac']: s for s in cgi('192.168.1.21')[1]['stations']}
+
+        hints = {
+            station_mac.upper(): {'name': 'tablet', 'name_source': 'dns',
+                                  'ipaddrs': ['10.42.0.17', '192.168.1.41'],
+                                  'ip6addrs': ['fd42::17', 'fd00::70']},
+            mld_mac: {'name': 'reserved', 'name_source': 'static'},
+            link2['address']: {'name': 'link-client', 'ipaddrs': ['10.42.0.18']},
+            '02:00:00:00:00:77': {'name': 'printer', 'name_source': 'mdns', 'vendor': 'vendor'},
+            legacy_mac: {'name': 'unassociated'},
+        }
+        shared = reported(hints)
+        assert calls.read_text() == 'x' and shared.keys() == local.keys()
+        sta = shared[station_mac]
+        assert (sta['name'], sta['ipv4'], sta['ipv6']) == ('tablet', '10.42.0.17', 'fd42::17')
+        assert (shared[mld_mac]['name'], shared[mld_mac]['ipv4']) == ('reserved', '10.42.0.18')
+        assert shared['02:00:00:00:00:77']['name'] == 'printer'
+        assert not any('vendor' in s or 'name_source' in s for s in shared.values())
+        links_only = reported({link2['address']: hints[link2['address']]})
+        assert links_only[mld_mac]['name'] == 'link-client'
+
+        invalid = {station_mac: {'name': 'bad\nname', 'ipaddrs': ['not-an-ip'], 'ip6addrs': ['ff02::1']},
+                   mld_mac: {'name': 'x' * 65, 'ipaddrs': 'bad'}}
+        assert reported(invalid) == local
+        assert reported(None) == local
+        assert reported(hints, unavailable=True) == local
+        marker.unlink()
+        (stage / 'bus.json').write_text(json.dumps(bus))
+
         assert rpc('save', address='192.168.1.22', bridge_mac=new_mac, name='Node 2',
                    profiles={'main': bssid}) == {'error': 'duplicate_bssid'}
         assert rpc('save', address='192.168.1.22', bridge_mac=new_mac, name='Node 2',
